@@ -131,6 +131,16 @@ namespace DG.Tools.XrmMockup
         public bool StrictCustomApiParameters { get; set; }
 
         /// <summary>
+        /// Optional:
+        /// Undo everything a request wrote when it fails, including the writes of its plugins, as the Dataverse
+        /// transaction does. Applies to requests sent from outside the pipeline; requests made by plugins are part of
+        /// the request that triggered them. CreateMultiple, UpdateMultiple, UpsertMultiple and ExecuteTransaction are
+        /// always atomic.
+        /// Default is false.
+        /// </summary>
+        public bool RollbackFailedRequests { get; set; }
+
+        /// <summary>
         /// Optional file path for diagnostic logging. When set, XrmMockup writes startup
         /// information (discovered plugins, workflows, custom APIs) to this file.
         /// </summary>

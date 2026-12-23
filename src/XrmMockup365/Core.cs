@@ -799,9 +799,12 @@ namespace DG.Tools.XrmMockup
             // Standard-table bulk writes are atomic, including writes performed by their
             // pre/post-operation plugins. ExecuteMultiple intentionally remains per-item.
             if (request.RequestName == "CreateMultiple" || request.RequestName == "UpdateMultiple" ||
-                request.RequestName == "UpsertMultiple")
+                request.RequestName == "UpsertMultiple" || RollsBackOnFailure(request, parentPluginContext))
             {
                 var snapshot = TakeJsonSnapshot();
+                // File contents are kept outside the tables, so they are put back separately.
+                var files = FileBlockStore.Capture();
+                atomicRequestDepth++;
                 try
                 {
                     return pipeline.Execute(request, userRef, parentPluginContext);
@@ -809,10 +812,33 @@ namespace DG.Tools.XrmMockup
                 catch
                 {
                     RestoreJsonSnapshot(snapshot);
+                    FileBlockStore.Restore(files);
                     throw;
+                }
+                finally
+                {
+                    atomicRequestDepth--;
                 }
             }
             return pipeline.Execute(request, userRef, parentPluginContext);
+        }
+
+        // Requests already running inside a request that is undone as a whole when it fails.
+        private int atomicRequestDepth;
+
+        /// <summary>
+        /// With <see cref="XrmMockupSettings.RollbackFailedRequests"/>, a request sent from outside the pipeline is
+        /// undone as a whole when it fails, as the Dataverse transaction does. Requests made by its plugins, and
+        /// the requests a handler sends for cascades, are part of it and take no snapshot of their own.
+        /// </summary>
+        private bool RollsBackOnFailure(OrganizationRequest request, PluginContext parentPluginContext)
+        {
+            if (!settings.RollbackFailedRequests || parentPluginContext != null || atomicRequestDepth > 0)
+                return false;
+
+            // Reads change nothing, so there is nothing to undo.
+            return !request.RequestName.StartsWith("Retrieve", StringComparison.Ordinal) &&
+                request.RequestName != "WhoAmI";
         }
 
         // ── ICoreOperations — infrastructure methods the pipeline calls back into Core for ──

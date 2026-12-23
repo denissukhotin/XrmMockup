@@ -14,6 +14,21 @@ namespace DG.Tools.XrmMockup.Database
         public string FileAttributeName { get; set; }
         public List<FileBlock> Blocks { get; set; } = new List<FileBlock>();
         public DateTime CreatedOn { get; set; }
+
+        // Blocks are never changed once uploaded, so a copy of the list is enough.
+        public FileUploadSession Copy()
+        {
+            return new FileUploadSession
+            {
+                FileAttachmentId = FileAttachmentId,
+                FileName = FileName,
+                MimeType = MimeType,
+                Target = Target,
+                FileAttributeName = FileAttributeName,
+                Blocks = new List<FileBlock>(Blocks),
+                CreatedOn = CreatedOn
+            };
+        }
     }
 
     internal sealed class FileBlock
@@ -31,6 +46,17 @@ namespace DG.Tools.XrmMockup.Database
         public byte[] Data { get; set; }
         public EntityReference Target { get; set; }
         public string FileAttributeName { get; set; }
+    }
+
+    /// <summary>
+    /// The files and transfers of a <see cref="FileBlockStore"/> at one moment, to put back when a request that
+    /// is undone as a whole fails. Committed files are never changed, so they are not copied.
+    /// </summary>
+    internal sealed class FileBlockStoreState
+    {
+        public Dictionary<string, FileUploadSession> PendingUploads { get; set; }
+        public Dictionary<Guid, CommittedFile> CommittedFiles { get; set; }
+        public Dictionary<string, CommittedFile> DownloadSessions { get; set; }
     }
 
     internal sealed class FileBlockStore
@@ -98,6 +124,28 @@ namespace DG.Tools.XrmMockup.Database
             pendingUploads.Clear();
             committedFiles.Clear();
             downloadSessions.Clear();
+        }
+
+        public FileBlockStoreState Capture()
+        {
+            var state = new FileBlockStoreState
+            {
+                PendingUploads = new Dictionary<string, FileUploadSession>(),
+                CommittedFiles = new Dictionary<Guid, CommittedFile>(),
+                DownloadSessions = new Dictionary<string, CommittedFile>()
+            };
+            foreach (var upload in pendingUploads) state.PendingUploads[upload.Key] = upload.Value.Copy();
+            foreach (var file in committedFiles) state.CommittedFiles[file.Key] = file.Value;
+            foreach (var download in downloadSessions) state.DownloadSessions[download.Key] = download.Value;
+            return state;
+        }
+
+        public void Restore(FileBlockStoreState state)
+        {
+            Clear();
+            foreach (var upload in state.PendingUploads) pendingUploads[upload.Key] = upload.Value;
+            foreach (var file in state.CommittedFiles) committedFiles[file.Key] = file.Value;
+            foreach (var download in state.DownloadSessions) downloadSessions[download.Key] = download.Value;
         }
     }
 }
