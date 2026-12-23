@@ -13,7 +13,11 @@ namespace DG.Some.Namespace
         {
             var context = (IPluginExecutionContext)serviceProvider.GetService(typeof(IPluginExecutionContext));
 
+            // Dataverse also answers the base interface; plugin base classes use it to read OperationCreatedOn.
+            var executionContext = (IExecutionContext)serviceProvider.GetService(typeof(IExecutionContext));
+
             context.OutputParameters["Echo"] = context.InputParameters["Text"];
+            context.OutputParameters["HasExecutionContext"] = executionContext != null;
         }
     }
 }

@@ -37,6 +37,16 @@ namespace DG.XrmMockupTest
         }
 
         [Fact]
+        public void TestPluginGetsTheBaseExecutionContext()
+        {
+            var crm = XrmMockup365.GetInstance(settings);
+
+            var response = crm.GetAdminService().Execute(new OrganizationRequest("new_PlainEcho") { ["Text"] = "hello" });
+
+            Assert.True((bool)response.Results["HasExecutionContext"]);
+        }
+
+        [Fact]
         public void TestApisOfBaseTypesStillRun()
         {
             var crm = XrmMockup365.GetInstance(settings);
