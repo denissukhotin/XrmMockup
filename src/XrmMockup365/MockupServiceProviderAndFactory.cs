@@ -38,7 +38,8 @@ namespace DG.Tools.XrmMockup {
         /// <param name="serviceType"></param>
         /// <returns></returns>
         public object GetService(Type serviceType) {
-            if (serviceType == typeof(IPluginExecutionContext)
+            if (serviceType == typeof(IExecutionContext)
+                || serviceType == typeof(IPluginExecutionContext)
                 || serviceType == typeof(IPluginExecutionContext2)
                 || serviceType == typeof(IPluginExecutionContext3)
                 || serviceType == typeof(IPluginExecutionContext4)
