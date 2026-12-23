@@ -31,6 +31,10 @@ namespace DG.Tools.XrmMockup
             public Action<MockupServiceProviderAndFactory> Execute { get; set; }
             public HashSet<string> RequestParameters { get; set; }
             public HashSet<string> ResponseProperties { get; set; }
+
+            // A plain IPlugin named in XrmMockupSettings.CustomApiPlugins carries no registration,
+            // so its request parameters and response properties are not known and all pass.
+            public bool AcceptsAnyParameter { get; set; }
         }
 
         // Optional parameters accepted on any request, which are not part of a Custom API registration
@@ -52,7 +56,8 @@ namespace DG.Tools.XrmMockup
 
         private readonly List<IRegistrationStrategy<ICustomApiConfig>> registrationStrategies;
 
-        public CustomApiManager(Core core, IEnumerable<Tuple<string, Type>> baseCustomApiTypes, bool strictParameters = false, ILogger logger = null)
+        public CustomApiManager(Core core, IEnumerable<Tuple<string, Type>> baseCustomApiTypes, bool strictParameters = false, ILogger logger = null,
+            IEnumerable<Tuple<string, Type>> customApiPlugins = null)
         {
             _core = core;
             _strictParameters = strictParameters;
@@ -62,6 +67,49 @@ namespace DG.Tools.XrmMockup
                 new Plugin.RegistrationStrategy.XrmPluginCore.CustomApiRegistrationStrategy(_logger),
                 new Plugin.RegistrationStrategy.DAXIF.CustomApiRegistrationStrategy(_logger)
             };
+            RegisterBaseTypeApis(baseCustomApiTypes);
+            RegisterPlainPlugins(customApiPlugins);
+        }
+
+        /// <summary>
+        /// Registers Custom APIs implemented by plain IPlugin classes under the unique names given in
+        /// <see cref="XrmMockupSettings.CustomApiPlugins"/>. They are not cached: the names belong to the settings.
+        /// </summary>
+        private void RegisterPlainPlugins(IEnumerable<Tuple<string, Type>> customApiPlugins)
+        {
+            if (customApiPlugins == null) return;
+
+            foreach (var api in customApiPlugins)
+            {
+                if (api == null) continue;
+
+                var uniqueName = api.Item1;
+                var pluginType = api.Item2;
+                if (string.IsNullOrEmpty(uniqueName) || pluginType == null || !typeof(IPlugin).IsAssignableFrom(pluginType))
+                {
+                    throw new MockupException(
+                        $"Custom API '{uniqueName}' in XrmMockupSettings.CustomApiPlugins needs a unique name and a type implementing IPlugin, but got '{pluginType?.FullName}'.");
+                }
+
+                var plugin = _apiInstanceCache.GetOrAdd(pluginType, Utility.CreatePluginInstance);
+                if (plugin == null)
+                {
+                    throw new MockupException($"Failed to create an instance of '{pluginType.FullName}' for Custom API '{uniqueName}'.");
+                }
+
+                registeredApis[uniqueName] = new RegisteredApi
+                {
+                    Execute = plugin.Execute,
+                    RequestParameters = new HashSet<string>(),
+                    ResponseProperties = new HashSet<string>(),
+                    AcceptsAnyParameter = true
+                };
+                _logger.LogInformation("  Registered custom API: {ApiKey} (plain plugin {TypeName})", uniqueName, pluginType.FullName);
+            }
+        }
+
+        private void RegisterBaseTypeApis(IEnumerable<Tuple<string, Type>> baseCustomApiTypes)
+        {
             var cacheKey = GenerateApiCacheKey(baseCustomApiTypes);
 
             // Check if we have cached results
@@ -186,7 +234,7 @@ namespace DG.Tools.XrmMockup
             var api = registeredApis[request.RequestName];
             foreach (var parameter in request.Parameters)
             {
-                if (api.RequestParameters.Contains(parameter.Key) || _commonRequestParameters.Contains(parameter.Key))
+                if (api.AcceptsAnyParameter || api.RequestParameters.Contains(parameter.Key) || _commonRequestParameters.Contains(parameter.Key))
                 {
                     yield return parameter;
                 }
@@ -229,7 +277,7 @@ namespace DG.Tools.XrmMockup
             pluginContext.OutputParameters.Clear();
             foreach (var output in thisPluginContext.OutputParameters)
             {
-                if (api.ResponseProperties.Contains(output.Key))
+                if (api.AcceptsAnyParameter || api.ResponseProperties.Contains(output.Key))
                 {
                     pluginContext.OutputParameters[output.Key] = output.Value;
                 }

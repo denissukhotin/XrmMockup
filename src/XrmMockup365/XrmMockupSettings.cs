@@ -162,6 +162,14 @@ namespace DG.Tools.XrmMockup
         public bool RollbackFailedRequests { get; set; }
 
         /// <summary>
+        /// Optional:
+        /// Custom APIs implemented by plain <see cref="Microsoft.Xrm.Sdk.IPlugin"/> classes that carry no registration
+        /// of their own: the unique name of each Custom API (with its publisher prefix, e.g. "new_DoSomething") and the
+        /// plugin type that implements it. Request parameters and response properties of these APIs are not checked.
+        /// </summary>
+        public IEnumerable<Tuple<string, Type>> CustomApiPlugins { get; set; }
+
+        /// <summary>
         /// Optional file path for diagnostic logging. When set, XrmMockup writes startup
         /// information (discovered plugins, workflows, custom APIs) to this file.
         /// </summary>
