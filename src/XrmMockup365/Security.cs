@@ -525,6 +525,30 @@ namespace DG.Tools.XrmMockup
             return teamIds.Any(teamId => HasPermission(entity, access, new EntityReference(LogicalNames.Team, teamId)));
         }
 
+        /// <summary>
+        /// The business unit a user- or team-owned record lies in once <paramref name="owner"/> owns it.
+        /// Classic ownership: always the owner's business unit. With record ownership across business units: the
+        /// business unit named by the request, else the record's current one unless records always move with their
+        /// owner, else the owner's.
+        /// </summary>
+        internal EntityReference ResolveOwningBusinessUnit(EntityReference owner, EntityReference current, EntityReference requested)
+        {
+            var ownerBusinessUnit = Utility.GetBusinessUnit(db, owner);
+            var settings = Core.GetMockupSettings();
+            if (!settings.RecordOwnershipAcrossBusinessUnits) return ownerBusinessUnit;
+
+            if (requested != null)
+            {
+                if (db.GetDbRowOrNull(requested) == null)
+                    throw new FaultException($"Owning business unit referenced with id '{requested.Id}' does not exist");
+                return requested;
+            }
+
+            if (current != null && !settings.AlwaysMoveRecordToOwnerBusinessUnit) return current;
+
+            return ownerBusinessUnit;
+        }
+
         internal bool HasCallerPermission(Entity entity, AccessRights access, EntityReference caller)
         {
             var privilages = GetPrincipalPrivilege(caller.Id);
@@ -564,10 +588,32 @@ namespace DG.Tools.XrmMockup
 
             var owner = entity.GetAttributeValue<EntityReference>("ownerid");
 
+            // With record ownership across business units, business-unit and parent-child access levels reach the
+            // records lying in the business units of the caller's role, whoever owns them.
+            var acrossBusinessUnits = Core.GetMockupSettings().RecordOwnershipAcrossBusinessUnits &&
+                (maxRole == PrivilegeDepth.Local || maxRole == PrivilegeDepth.Deep);
+
+            // A record created into a named business unit needs a role that reaches that business unit, even though
+            // its creator will own it.
+            var createsIntoNamedBusinessUnit = acrossBusinessUnits && access == AccessRights.CreateAccess &&
+                entity.GetAttributeValue<EntityReference>("owningbusinessunit") != null;
+
             // if the caller is the owner of the entity, he has access
-            if (owner.Id == caller.Id) return true;
+            if (owner.Id == caller.Id && !createsIntoNamedBusinessUnit) return true;
 
             var callerRow = Core.GetDbRow(caller);
+
+            if (acrossBusinessUnits)
+            {
+                // A new record without a named business unit will lie in its owner's business unit.
+                var recordBu = GetOwningBusinessUnit(entity) ?? Utility.GetBusinessUnit(db, owner)?.Id;
+                var callerBu = callerRow.GetColumn<DbRow>("businessunitid")?.Id;
+                if (recordBu == null || callerBu == null) return false;
+
+                return maxRole == PrivilegeDepth.Local
+                    ? recordBu.Value == callerBu.Value
+                    : IsBusinessUnitInTree(recordBu.Value, callerBu.Value);
+            }
 
             if (maxRole == PrivilegeDepth.Local)
             {

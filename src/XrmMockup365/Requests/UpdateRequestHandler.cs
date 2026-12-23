@@ -210,7 +210,8 @@ namespace DG.Tools.XrmMockup
 
             if (ownerRef != null)
             {
-                Utility.SetOwner(db, security, metadata, xrmEntity, ownerRef);
+                Utility.SetOwner(db, security, metadata, xrmEntity, ownerRef,
+                    request.Target.GetAttributeValue<EntityReference>("owningbusinessunit"));
                 security.CascadeOwnerUpdate(xrmEntity, userRef, ownerRef);
             }
 

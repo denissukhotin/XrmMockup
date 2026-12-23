@@ -132,6 +132,27 @@ namespace DG.Tools.XrmMockup
 
         /// <summary>
         /// Optional:
+        /// Simulate the Dataverse setting "Record ownership across business units" (matrix data access structure).
+        /// When enabled, a record keeps the owning business unit named on Create or Update instead of always lying in
+        /// its owner's business unit, and business-unit and parent-child access levels are checked against the record's
+        /// owning business unit rather than its owner's business unit.
+        /// A user's or team's roles reach the business unit of that user or team.
+        /// Default is false.
+        /// </summary>
+        public bool RecordOwnershipAcrossBusinessUnits { get; set; }
+
+        /// <summary>
+        /// Optional:
+        /// Simulate the Dataverse organization setting AlwaysMoveRecordToOwnerBusinessUnit. Only used when
+        /// <see cref="RecordOwnershipAcrossBusinessUnits"/> is enabled. When true, a record given to a new owner moves
+        /// into that owner's business unit unless the same request names an owning business unit; when false, it stays
+        /// in its owning business unit.
+        /// Default is true, as in Dataverse.
+        /// </summary>
+        public bool AlwaysMoveRecordToOwnerBusinessUnit { get; set; } = true;
+
+        /// <summary>
+        /// Optional:
         /// Undo everything a request wrote when it fails, including the writes of its plugins, as the Dataverse
         /// transaction does. Applies to requests sent from outside the pipeline; requests made by plugins are part of
         /// the request that triggered them. CreateMultiple, UpdateMultiple, UpsertMultiple and ExecuteTransaction are
