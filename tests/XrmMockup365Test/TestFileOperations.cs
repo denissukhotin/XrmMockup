@@ -430,5 +430,55 @@ namespace DG.XrmMockupTest
             var exception = Assert.Throws<FaultException>(() => orgAdminService.Execute(initDownloadRequest));
             Assert.Contains("No file attachment found", exception.Message);
         }
+
+        [Fact]
+        public void TestDeleteFileEmptiesTheFileColumn()
+        {
+            // Arrange - upload a file
+            var email = new Email { Subject = "Test Email" };
+            email.Id = orgAdminService.Create(email);
+            var fileAttributeName = "descriptionblobid";
+
+            var initUploadResponse = (InitializeFileBlocksUploadResponse)orgAdminService.Execute(new InitializeFileBlocksUploadRequest
+            {
+                Target = email.ToEntityReference(),
+                FileName = "test.txt",
+                FileAttributeName = fileAttributeName
+            });
+            var blockId = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
+            orgAdminService.Execute(new UploadBlockRequest
+            {
+                FileContinuationToken = initUploadResponse.FileContinuationToken,
+                BlockId = blockId,
+                BlockData = Encoding.UTF8.GetBytes("Hello, World!")
+            });
+            var commitResponse = (CommitFileBlocksUploadResponse)orgAdminService.Execute(new CommitFileBlocksUploadRequest
+            {
+                FileContinuationToken = initUploadResponse.FileContinuationToken,
+                BlockList = new string[] { blockId },
+                MimeType = "text/plain"
+            });
+
+            // Act
+            orgAdminService.Execute(new DeleteFileRequest { FileId = commitResponse.FileId });
+
+            // Assert - the column is empty, the rest of the record is kept, and there is nothing to download
+            var record = orgAdminService.Retrieve(email.LogicalName, email.Id, new ColumnSet(fileAttributeName, "subject"));
+            Assert.Null(record.GetAttributeValue<Guid?>(fileAttributeName));
+            Assert.Equal(email.Subject, record.GetAttributeValue<string>("subject"));
+
+            var exception = Assert.Throws<FaultException>(() => orgAdminService.Execute(new InitializeFileBlocksDownloadRequest
+            {
+                Target = email.ToEntityReference(),
+                FileAttributeName = fileAttributeName
+            }));
+            Assert.Contains("No file attachment found", exception.Message);
+        }
+
+        [Fact]
+        public void TestDeleteUnknownFileThrows()
+        {
+            Assert.Throws<FaultException>(() => orgAdminService.Execute(new DeleteFileRequest { FileId = Guid.NewGuid() }));
+        }
     }
 }

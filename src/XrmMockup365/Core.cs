@@ -455,6 +455,7 @@ namespace DG.Tools.XrmMockup
             new CommitFileBlocksUploadRequestHandler(this, db, metadata, security),
             new InitializeFileBlocksDownloadRequestHandler(this, db, metadata, security),
             new DownloadBlockRequestHandler(this, db, metadata, security),
+            new DeleteFileRequestHandler(this, db, metadata, security),
             new InstantiateTemplateRequestHandler(this, db, metadata, security),
             new SendEmailFromTemplateRequestHandler(this, db, metadata, security),
             new CreateMultipleRequestHandler(this, db, metadata, security),
