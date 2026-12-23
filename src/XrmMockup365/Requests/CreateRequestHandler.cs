@@ -248,7 +248,8 @@ namespace DG.Tools.XrmMockup
                 owner = clonedEntity.GetAttributeValue<EntityReference>("ownerid");
             }
 
-            Utility.SetOwner(db, security, metadata, clonedEntity, owner);
+            Utility.SetOwner(db, security, metadata, clonedEntity, owner,
+                clonedEntity.GetAttributeValue<EntityReference>("owningbusinessunit"));
 
             if (!clonedEntity.Attributes.ContainsKey("businessunitid") &&
                 (clonedEntity.LogicalName == LogicalNames.SystemUser || clonedEntity.LogicalName == LogicalNames.Team))

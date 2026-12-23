@@ -114,8 +114,15 @@ namespace DG.Tools.XrmMockup
                 var entity = request is UpdateRequest
                     ? (request as UpdateRequest).Target
                     : (request as CreateRequest).Target;
+                // Metadata taken from an environment without record ownership across business units marks the
+                // owning business unit as not settable; the setting makes it settable, as it does in Dataverse.
+                var namedBusinessUnit = core.GetMockupSettings().RecordOwnershipAcrossBusinessUnits
+                    ? entity.GetAttributeValue<EntityReference>("owningbusinessunit")
+                    : null;
                 Utility.RemoveUnsettableAttributes(request.RequestName,
                     core.GetEntityMetadata(entity.LogicalName), entity);
+                if (namedBusinessUnit != null)
+                    entity["owningbusinessunit"] = namedBusinessUnit;
             }
 
             var entityCollection = entityInfo?.Item1 as EntityCollection;

@@ -482,7 +482,10 @@ namespace DG.Tools.XrmMockup.Internal
             return false;
         }
 
-        internal static void SetOwner(XrmDb db, Security dataMethods, MetadataSkeleton metadata, Entity entity, EntityReference owner)
+        /// <param name="requestedBusinessUnit">The owning business unit named by the request, if any. Only honoured
+        /// with record ownership across business units.</param>
+        internal static void SetOwner(XrmDb db, Security dataMethods, MetadataSkeleton metadata, Entity entity, EntityReference owner,
+            EntityReference requestedBusinessUnit = null)
         {
             var ownershipType = metadata.EntityMetadata.GetMetadata(entity.LogicalName).OwnershipType;
 
@@ -499,6 +502,8 @@ namespace DG.Tools.XrmMockup.Internal
                 }
 
                 var prevOwner = entity.Attributes.ContainsKey("ownerid") ? entity["ownerid"] : null;
+                var prevBusinessUnit = entity.GetAttributeValue<EntityReference>("owningbusinessunit");
+                var businessUnit = dataMethods.ResolveOwningBusinessUnit(owner, prevBusinessUnit, requestedBusinessUnit);
                 entity["ownerid"] = owner;
 
                 if (!dataMethods.HasPermission(entity, AccessRights.ReadAccess, owner))
@@ -527,7 +532,7 @@ namespace DG.Tools.XrmMockup.Internal
                     {
                         throw new MockupException($"Trying to give owner to {owner.LogicalName} but ownershiptype is {ownershipType.ToString()}");
                     }
-                    entity["owningbusinessunit"] = GetBusinessUnit(db, owner);
+                    entity["owningbusinessunit"] = businessUnit;
                 }
             }
         }
