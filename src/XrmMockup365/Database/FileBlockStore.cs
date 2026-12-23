@@ -62,6 +62,12 @@ namespace DG.Tools.XrmMockup.Database
             return file;
         }
 
+        public CommittedFile RemoveCommittedFile(Guid fileAttachmentId)
+        {
+            committedFiles.TryRemove(fileAttachmentId, out var file);
+            return file;
+        }
+
         public void StartDownload(string token, CommittedFile committedFile)
         {
             downloadSessions[token] = committedFile;
