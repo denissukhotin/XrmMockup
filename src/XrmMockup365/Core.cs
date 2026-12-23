@@ -167,7 +167,8 @@ namespace DG.Tools.XrmMockup
                 initData.Workflows, metadata.EntityMetadata, workflowLogger);
 
             var apiLogger = loggerFactory.CreateLogger(typeof(CustomApiManager).FullName);
-            customApiManager = new CustomApiManager(this, initData.Settings.BaseCustomApiTypes, initData.Settings.StrictCustomApiParameters, apiLogger);
+            customApiManager = new CustomApiManager(this, initData.Settings.BaseCustomApiTypes, initData.Settings.StrictCustomApiParameters, apiLogger,
+                initData.Settings.CustomApiPlugins);
 
             var typesMissingRegistration = pluginManager.missingRegistrations
                 .Intersect(customApiManager.missingRegistration)
