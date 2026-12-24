@@ -40,7 +40,8 @@ namespace DG.Tools.XrmMockup {
         /// <summary>Sends a request that carries out (a part of) the request of the given context.</summary>
         protected OrganizationResponse ExecuteFor(ExecutionPipelineContext context, OrganizationRequest request, EntityReference userRef)
         {
-            return core.Execute(request, userRef, null, context);
+            var parent = core.GetMockupSettings().DataverseBulkPipeline ? context?.ParentPluginContext : null;
+            return core.Execute(request, userRef, parent, context);
         }
 
         virtual internal void CheckSecurity(OrganizationRequest orgRequest, EntityReference userRef)

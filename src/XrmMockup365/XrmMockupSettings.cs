@@ -183,6 +183,15 @@ namespace DG.Tools.XrmMockup
         public bool EnableCustomLogicBypass { get; set; }
 
         /// <summary>
+        /// Optional:
+        /// Run the plugins of CreateMultiple, UpdateMultiple, UpsertMultiple, DeleteMultiple and Upsert as Dataverse does:
+        /// the plugins of each record keep the call depth and the parent context of the plugin that sent the request,
+        /// instead of running as if the record had been written from outside.
+        /// Default is false.
+        /// </summary>
+        public bool DataverseBulkPipeline { get; set; }
+
+        /// <summary>
         /// Optional file path for diagnostic logging. When set, XrmMockup writes startup
         /// information (discovered plugins, workflows, custom APIs) to this file.
         /// </summary>
