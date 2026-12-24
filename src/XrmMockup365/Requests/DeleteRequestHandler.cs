@@ -27,6 +27,10 @@ namespace DG.Tools.XrmMockup {
         }
 
         internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef) {
+            throw new MockupException("A delete is executed with its pipeline context.");
+        }
+
+        internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef, ExecutionPipelineContext context) {
             var request = MakeRequest<DeleteRequest>(orgRequest);
             var casSelection = new CascadeSelection() { delete = true };
             var entity = core.GetDbEntityWithRelatedEntities(request.Target, EntityRole.Referenced, userRef, casSelection);
@@ -48,7 +52,7 @@ namespace DG.Tools.XrmMockup {
                                 var req = new DeleteRequest {
                                     Target = new EntityReference(relatedEntity.LogicalName, relatedEntity.Id)
                                 };
-                                core.Execute(req, userRef, null);
+                                core.ExecuteOnRelatedRecord(req, context);
                             }
                             break;
                         case CascadeType.RemoveLink:

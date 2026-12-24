@@ -36,7 +36,22 @@ namespace DG.Tools.XrmMockup
         public OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef,
             PluginContext parentPluginContext, ExecutionPipelineContext sentBy = null)
         {
-            var ctx = BuildPipelineContext(request, userRef, parentPluginContext);
+            return Execute(BuildPipelineContext(request, userRef, parentPluginContext), sentBy);
+        }
+
+        /// <summary>
+        /// Executes an operation the platform performs by itself on a related record while it carries out another
+        /// request. Its plugins see that request as their parent context and run at the depth of that request, since
+        /// no plugin has sent the operation.
+        /// </summary>
+        public OrganizationResponse ExecuteOnRelatedRecord(OrganizationRequest request, ExecutionPipelineContext outer)
+        {
+            return Execute(BuildPipelineContext(request, outer.UserRef, outer.PluginContext, sentByPlugin: false));
+        }
+
+        private OrganizationResponse Execute(ExecutionPipelineContext ctx, ExecutionPipelineContext sentBy = null)
+        {
+            var request = ctx.Request;
             ReadCustomLogicBypass(ctx, sentBy);
             ctx.MergeSingleAndMultiple = !core.GetMockupSettings().DataverseBulkPipeline ||
                 !IsBulkWrite(request) && (sentBy == null || !IsBulkWrite(sentBy.Request));
@@ -56,7 +71,7 @@ namespace DG.Tools.XrmMockup
         // ── Stage 1: build context ────────────────────────────────────────────────
 
         private ExecutionPipelineContext BuildPipelineContext(OrganizationRequest request, EntityReference userRef,
-            PluginContext parentPluginContext)
+            PluginContext parentPluginContext, bool sentByPlugin = true)
         {
             core.HandleInternalPreOperations(request, userRef);
 
@@ -103,8 +118,8 @@ namespace DG.Tools.XrmMockup
             if (parentPluginContext != null)
             {
                 pluginContext.ParentContext = parentPluginContext;
-                pluginContext.Depth = parentPluginContext.Depth + 1;
-                pluginContext.ExtensionDepth = parentPluginContext.ExtensionDepth + 1;
+                pluginContext.Depth = parentPluginContext.Depth + (sentByPlugin ? 1 : 0);
+                pluginContext.ExtensionDepth = parentPluginContext.ExtensionDepth + (sentByPlugin ? 1 : 0);
                 parentPluginContext.ExtensionDepth = pluginContext.ExtensionDepth;
             }
 

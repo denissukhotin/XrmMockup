@@ -824,6 +824,15 @@ namespace DG.Tools.XrmMockup
             return pipeline.Execute(request, userRef, parentPluginContext, sentBy);
         }
 
+        /// <summary>Performs an operation on a related record that belongs to the given request, such as a cascaded delete.</summary>
+        internal OrganizationResponse ExecuteOnRelatedRecord(OrganizationRequest request, ExecutionPipelineContext outer)
+        {
+            // Plugins and workflows run if they run for the request itself.
+            MockupExecutionContext.SetSettings(request, new MockupServiceSettings(
+                outer.Settings.TriggerProcesses, outer.Settings.TriggerWorkflows, true, MockupServiceSettings.Role.SDK));
+            return pipeline.ExecuteOnRelatedRecord(request, outer);
+        }
+
         // Requests already running inside a request that is undone as a whole when it fails.
         private int atomicRequestDepth;
 

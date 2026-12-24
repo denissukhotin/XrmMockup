@@ -16,6 +16,9 @@ namespace DG.Some.Namespace
 
             foreach (var output in context.OutputParameters)
                 trace.Trace($"Output {output.Key}: {output.Value}");
+
+            for (var parent = context.ParentContext; parent != null; parent = parent.ParentContext)
+                trace.Trace($"Parent: {parent.MessageName} {parent.PrimaryEntityName} {parent.PrimaryEntityId}");
         }
     }
 }

@@ -48,16 +48,17 @@ namespace DG.XrmMockupTest
             Mode = mode,
         };
 
-        // What each run of the step traced, in the order of the runs: before the write, after it and asynchronous.
-        private List<string> Traces() =>
-            crm.PluginTraceLog.Where(l => l.TypeName == typeof(ContextTracePlugin).FullName).Select(l => l.MessageBlockText).ToList();
+        // The outputs each run of the step traced, in the order of the runs: before the write, after it and asynchronous.
+        private List<string> Outputs() =>
+            crm.PluginTraceLog.Where(l => l.TypeName == typeof(ContextTracePlugin).FullName)
+                .Select(l => string.Join(";", l.MessageBlock.Where(m => m.StartsWith("Output")))).ToList();
 
         [Fact]
         public void TestPostOperationStepsFindTheIdOfTheNewRecord()
         {
             var id = admin.Create(new ctx_child { ctx_Name = "New" });
 
-            Assert.Equal(new[] { "", $"Output id: {id}", $"Output id: {id}" }, Traces());
+            Assert.Equal(new[] { "", $"Output id: {id}", $"Output id: {id}" }, Outputs());
         }
 
         [Fact]
@@ -69,7 +70,7 @@ namespace DG.XrmMockupTest
             })).Ids;
 
             Assert.Equal(2, ids.Distinct().Count());
-            Assert.All(ids, id => Assert.Equal(2, Traces().Count(t => t == $"Output id: {id}")));
+            Assert.All(ids, id => Assert.Equal(2, Outputs().Count(t => t == $"Output id: {id}")));
         }
     }
 }
