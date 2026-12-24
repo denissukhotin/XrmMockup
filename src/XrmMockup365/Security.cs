@@ -872,9 +872,9 @@ namespace DG.Tools.XrmMockup
             return false;
         }
 
-        public Security Clone()
+        public Security Clone(XrmDb db)
         {
-            var s = new Security(this.Core, this.Metadata, this.SecurityRoles.Values.ToList(),this.db)
+            var s = new Security(this.Core, this.Metadata, this.SecurityRoles.Values.ToList(), db)
             {
                 SecurityRoleMapping = this.SecurityRoleMapping.ToDictionary(x => x.Key, x => x.Value),
                 Shares = this.Shares.ToDictionary(x => x.Key, x => x.Value.ToDictionary(y => y.Key, y => y.Value)),
@@ -895,9 +895,9 @@ namespace DG.Tools.XrmMockup
             };
             return jsonObj;
         }
-        internal static Security RestoreSerializableDTO(Security current, SecurityModelDTO model)
+        internal static Security RestoreSerializableDTO(Security current, XrmDb db, SecurityModelDTO model)
         {
-            var s = new Security(current.Core, current.Metadata, current.SecurityRoles.Values.ToList(), current.db)
+            var s = new Security(current.Core, current.Metadata, current.SecurityRoles.Values.ToList(), db)
             {
                 SecurityRoleMapping = model.SecurityRoleMapping.ToDictionary(x => x.Key, x => x.Value),
                 Shares = model.Shares.ToDictionary(x => new EntityReference { Id = x.Key.Id, LogicalName = x.Key.LogicalName }, x => x.Value.ToDictionary(y => new EntityReference { Id = y.Key.Id, LogicalName = y.Key.LogicalName }, y => y.Value)),

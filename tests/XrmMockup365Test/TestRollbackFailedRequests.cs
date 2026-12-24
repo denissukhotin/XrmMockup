@@ -248,6 +248,23 @@ namespace DG.XrmMockupTest
             Assert.Equal("Kept", contact.GetAttributeValue<string>("firstname"));
         }
 
+        [Fact]
+        public void TestAMemberAddedToATeamAfterARefusalHasTheRightsOfTheTeam()
+        {
+            var crm = XrmMockup365.GetInstance(rollbackSettings);
+            var admin = crm.GetAdminService();
+            Assert.Throws<InvalidPluginExecutionException>(() => admin.Create(new Contact { FirstName = "RefuseMePostOp" }));
+
+            var user = crm.CreateUser(admin, crm.RootBusinessUnit, crm.GetSecurityRole("XrmMockup Test No Contact Access").RoleId);
+            var team = crm.CreateTeam(admin, crm.RootBusinessUnit, crm.GetSecurityRole("XrmMockup Test User").RoleId).ToEntityReference();
+            crm.AddUsersToTeam(team, user.ToEntityReference());
+            var ofTheTeam = admin.Create(new Contact { FirstName = "Of the team", OwnerId = team });
+
+            var found = crm.CreateOrganizationService(user.Id).RetrieveMultiple(new QueryExpression(Contact.EntityLogicalName)).Entities;
+
+            Assert.Equal(ofTheTeam, Assert.Single(found).Id);
+        }
+
         /// <summary>Counts the copies of all data, which are announced in the log.</summary>
         private sealed class CopyCounter : ILoggerFactory, ILogger
         {

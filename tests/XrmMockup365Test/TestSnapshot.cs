@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using DG.XrmFramework.BusinessDomain.ServiceContext;
 using DG.Tools.XrmMockup;
+using Microsoft.Xrm.Sdk.Query;
 using Xunit;
 
 namespace DG.XrmMockupTest
@@ -39,6 +40,22 @@ namespace DG.XrmMockupTest
 
             var dbContact2 = Contact.Retrieve(orgAdminService, contact.Id);
             Assert.Equal(contact.FirstName, dbContact2.FirstName);
+        }
+
+        [Fact]
+        public void TestAMemberAddedToATeamAfterRestoringASnapshotHasTheRightsOfTheTeam()
+        {
+            crm.TakeSnapshot("before");
+            crm.RestoreToSnapshot("before");
+
+            var user = crm.CreateUser(orgAdminService, crm.RootBusinessUnit, crm.GetSecurityRole("XrmMockup Test No Contact Access").RoleId);
+            var team = crm.CreateTeam(orgAdminService, crm.RootBusinessUnit, crm.GetSecurityRole("XrmMockup Test User").RoleId).ToEntityReference();
+            crm.AddUsersToTeam(team, user.ToEntityReference());
+            var ofTheTeam = orgAdminService.Create(new Contact { FirstName = "Of the team", OwnerId = team });
+
+            var found = crm.CreateOrganizationService(user.Id).RetrieveMultiple(new QueryExpression("contact")).Entities;
+
+            Assert.Equal(ofTheTeam, Assert.Single(found).Id);
         }
 
         [Fact]

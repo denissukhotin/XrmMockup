@@ -1225,7 +1225,7 @@ namespace DG.Tools.XrmMockup
                 OrganizationId = this.OrganizationId,
                 RootBusinessUnitRef = this.RootBusinessUnitRef,
                 TimeOffset = this.TimeOffset,
-                security = this.security.Clone(),
+                security = this.security.Clone(this.db),
                 AutoNumbers = AutoNumbers.Capture(),
             };
             snapshots.Add(snapshotName, snapshot);
@@ -1258,7 +1258,7 @@ namespace DG.Tools.XrmMockup
         {
             var jsonObj = JsonSerializer.Deserialize<SnapshotDTO>(json);
             this.db = XrmDb.RestoreSerializableDTO(this.db, jsonObj.Db);
-            this.security = Security.RestoreSerializableDTO(this.security, jsonObj.Security);
+            this.security = Security.RestoreSerializableDTO(this.security, this.db, jsonObj.Security);
             this.AdminUserRef = new EntityReference(this.AdminUserRef.LogicalName, jsonObj.AdminUserId);
             this.RootBusinessUnitRef = new EntityReference(this.RootBusinessUnitRef.LogicalName, jsonObj.RootBusinessUnitId);
             this.TimeOffset = new TimeSpan(jsonObj.TimeOffset);
@@ -1273,7 +1273,7 @@ namespace DG.Tools.XrmMockup
                 throw new KeyNotFoundException("A Snapshot with that name does not exist");
             var snapshot = snapshots[snapshotName];
             this.db = snapshot.db.Clone();
-            this.security = snapshot.security.Clone();
+            this.security = snapshot.security.Clone(this.db);
             this.AdminUserRef = snapshot.AdminUserRef;
             this.RootBusinessUnitRef = snapshot.RootBusinessUnitRef;
             this.TimeOffset = snapshot.TimeOffset;
