@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Tasks;
 using Microsoft.Xrm.Sdk;
@@ -138,7 +139,16 @@ namespace DG.Tools.XrmMockup {
 
         private T SendRequest<T>(OrganizationRequest request) where T : OrganizationResponse {
             MockupExecutionContext.SetSettings(request, settings);
-            return (T)core.Execute(request, userRef ?? core.AdminUserRef, pluginContext);
+            try {
+                return (T)core.Execute(request, userRef ?? core.AdminUserRef, pluginContext);
+            }
+            catch (InvalidPluginExecutionException refusal) when (pluginContext != null) {
+                throw new NestedRefusalException(refusal);
+            }
+            catch (NestedRefusalException unhandled) when (pluginContext == null) {
+                ExceptionDispatchInfo.Capture(unhandled.Refusal).Throw();
+                throw;
+            }
         }
     }
 }
