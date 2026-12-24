@@ -63,5 +63,27 @@ namespace DG.XrmMockupTest
             orgAdminService.Delete("ctx_child", child);
             Assert.Equal(0, CountChildren(parent));
         }
+
+        [Theory]
+        [InlineData(AccessRights.ReadAccess, false)]
+        [InlineData(AccessRights.ReadAccess | AccessRights.WriteAccess, true)]
+        public void TestRecalculationNeedsWriteOnTheRecord(AccessRights rightsOnParents, bool allowed)
+        {
+            var parent = new EntityReference("ctx_parent", orgAdminService.Create(new ctx_parent { ctx_Name = "Parent" }));
+            CreateChild(parent);
+            var role = crm.CloneSecurityRole("XrmMockup Test Access Team");
+            role.Name = "Parents " + rightsOnParents;
+            role.Privileges["ctx_parent"] = new[] { AccessRights.ReadAccess, AccessRights.WriteAccess }
+                .Where(right => rightsOnParents.HasFlag(right))
+                .ToDictionary(right => right, right => new DG.Tools.XrmMockup.RolePrivilege { AccessRight = right, PrivilegeDepth = PrivilegeDepth.Global });
+            crm.AddSecurityRole(role);
+            var user = crm.CreateOrganizationService(crm.CreateUser(orgAdminService, crm.RootBusinessUnit, crm.GetSecurityRole(role.Name).RoleId).Id);
+
+            var refusal = Record.Exception(() => user.Execute(new CalculateRollupFieldRequest { Target = parent, FieldName = "ctx_childcount" }));
+
+            Assert.Equal(allowed, refusal == null);
+            if (!allowed) Assert.Contains("does not have write access", refusal.Message);
+            Assert.Equal(allowed ? 1 : (int?)null, Read(parent.LogicalName, parent.Id).GetAttributeValue<int?>("ctx_childcount"));
+        }
     }
 }

@@ -11,6 +11,14 @@ namespace DG.Tools.XrmMockup {
     internal class CalculateRollupFieldRequestHandler : RequestHandler {
         internal CalculateRollupFieldRequestHandler(Core core, XrmDb db, MetadataSkeleton metadata, Security security) : base(core, db, metadata, security, "CalculateRollupField") {}
 
+        /// <summary>The recalculated value is written to the record, so the caller needs Write on it, as in Dataverse.</summary>
+        internal override void CheckSecurity(OrganizationRequest orgRequest, EntityReference userRef) {
+            var target = MakeRequest<CalculateRollupFieldRequest>(orgRequest).Target;
+            if (!security.HasPermission(db.GetEntity(target), AccessRights.WriteAccess, userRef))
+                throw new FaultException($"Trying to recalculate a rollup field of entity '{target.LogicalName}'" +
+                                         $", but calling user with id '{userRef.Id}' does not have write access for that entity");
+        }
+
         internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef) {
             var request = MakeRequest<CalculateRollupFieldRequest>(orgRequest);
 
