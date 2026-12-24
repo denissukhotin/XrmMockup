@@ -205,22 +205,16 @@ namespace DG.Tools.XrmMockup
             var bypassSync = kinds.Contains("CustomSync", StringComparer.OrdinalIgnoreCase);
             var bypassAsync = kinds.Contains("CustomAsync", StringComparer.OrdinalIgnoreCase);
             if (bypassSync || bypassAsync)
-                RequireGlobalPrivilege(ctx.UserRef, "prvBypassCustomBusinessLogic");
+                core.RequirePrivilege(ctx.UserRef, "prvBypassCustomBusinessLogic");
 
             if (parameters.TryGetValue("BypassCustomPluginExecution", out var plugins) && plugins is bool bypassPlugins && bypassPlugins)
             {
-                RequireGlobalPrivilege(ctx.UserRef, "prvBypassCustomPlugins");
+                core.RequirePrivilege(ctx.UserRef, "prvBypassCustomPlugins");
                 bypassSync = true;
             }
 
             ctx.BypassCustomSync = bypassSync || sentBy?.BypassCustomSync == true;
             ctx.BypassCustomAsync = bypassAsync || sentBy?.BypassCustomAsync == true;
-        }
-
-        private void RequireGlobalPrivilege(EntityReference userRef, string privilegeName)
-        {
-            if (!core.HoldsGlobalPrivilege(userRef, privilegeName))
-                throw new FaultException($"Principal user (Id={userRef.Id}) is missing {privilegeName} privilege");
         }
 
         // ── Stage 2: PreValidation (stage 10) ────────────────────────────────────
@@ -243,8 +237,25 @@ namespace DG.Tools.XrmMockup
         {
             var handler = core.RequestHandlers.FirstOrDefault(x => x.HandlesRequest(ctx.Request.RequestName));
             if (!ctx.SkipAccessCheck)
+            {
                 handler?.CheckSecurity(ctx.Request, ctx.UserRef);
+                CheckExecutePrivilege(ctx);
+            }
             handler?.InitializePreOperation(ctx.Request, ctx.UserRef, ctx.PreImage);
+        }
+
+        /// <summary>
+        /// A Custom API can name a privilege its caller must hold, at any access level. The names are in the privilege
+        /// catalog of the metadata; without a catalog nothing is checked.
+        /// https://learn.microsoft.com/power-apps/developer/data-platform/custom-api
+        /// </summary>
+        private void CheckExecutePrivilege(ExecutionPipelineContext ctx)
+        {
+            if (!core.HandlesCustomApi(ctx.Request.RequestName)) return;
+
+            var privilege = PrivilegeCatalogReader.Find(core.GetMockupSettings())?.ExecutePrivilegeOf(ctx.Request.RequestName);
+            if (privilege != null)
+                core.RequirePrivilege(ctx.UserRef, privilege);
         }
 
         // ── Stage 4: PreOperation (stage 20) ─────────────────────────────────────

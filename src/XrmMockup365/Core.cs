@@ -864,10 +864,23 @@ namespace DG.Tools.XrmMockup
 
         public bool HasMockupExtensions => settings.MockUpExtensions.Count != 0;
 
-        public bool HoldsGlobalPrivilege(EntityReference user, string privilegeName)
+        private bool HoldsGlobalPrivilege(EntityReference user, string privilegeName)
         {
             return user.Id == AdminUserRef.Id ||
                 security.GetPermissionCheckRoles(user.Id).Any(role => role.GlobalPrivileges?.ContainsKey(privilegeName) == true);
+        }
+
+        public void RequirePrivilege(EntityReference user, string privilegeName)
+        {
+            var privilege = PrivilegeCatalogReader.Find(settings)?.Privilege(privilegeName);
+            if (privilege?.Tables?.Count > 0)
+            {
+                // A privilege on several tables, as on the activities, is granted on all of them at once.
+                if (!privilege.Tables.Any(table => security.HoldsTablePrivilege(table, privilege.AccessRight, user)))
+                    security.RequireTablePrivilege(privilege.Tables[0], privilege.AccessRight, user);
+            }
+            else if (!HoldsGlobalPrivilege(user, privilegeName))
+                throw new FaultException($"Principal user (Id={user.Id}) is missing {privilegeName} privilege");
         }
 
         public EntityReference GetBusinessUnit(EntityReference owner)

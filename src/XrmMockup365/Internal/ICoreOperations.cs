@@ -40,8 +40,8 @@ namespace DG.Tools.XrmMockup.Internal
         // another one, such as the request for one record of a bulk request, names it as sentBy.
         OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef, PluginContext parentPluginContext, ExecutionPipelineContext sentBy = null);
 
-        // Security — a privilege that is not tied to a table, through own and team roles
-        bool HoldsGlobalPrivilege(EntityReference user, string privilegeName);
+        // Security — refuses a user who does not hold the privilege at any level, through own or team roles
+        void RequirePrivilege(EntityReference user, string privilegeName);
 
         // Dispatch helpers — Core owns the managers so the pipeline delegates through these
         OrganizationResponse ExecuteAction(OrganizationRequest request);

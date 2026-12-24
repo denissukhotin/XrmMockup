@@ -3,11 +3,7 @@ using DG.Tools.XrmMockup.Internal;
 using Microsoft.Crm.Sdk.Messages;
 using Microsoft.Xrm.Sdk;
 using System;
-using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Runtime.Serialization;
 using System.ServiceModel;
 using HeldPrivilege = Microsoft.Crm.Sdk.Messages.RolePrivilege;
 
@@ -19,10 +15,6 @@ namespace DG.Tools.XrmMockup
     /// </summary>
     internal class RetrieveUserPrivilegeByPrivilegeIdRequestHandler : RequestHandler
     {
-        // The catalog lists every privilege of the environment, so it is read once per file, on the first question.
-        private static readonly ConcurrentDictionary<string, Dictionary<Guid, MetaPrivilege>> catalogs =
-            new ConcurrentDictionary<string, Dictionary<Guid, MetaPrivilege>>();
-
         internal RetrieveUserPrivilegeByPrivilegeIdRequestHandler(Core core, XrmDb db, MetadataSkeleton metadata, Security security)
             : base(core, db, metadata, security, "RetrieveUserPrivilegeByPrivilegeId") { }
 
@@ -32,7 +24,8 @@ namespace DG.Tools.XrmMockup
 
             if (!db.HasRow(new EntityReference(LogicalNames.SystemUser, request.UserId)))
                 throw new FaultException($"systemuser With Id = {request.UserId} Does Not Exist");
-            if (!GetCatalog().TryGetValue(request.PrivilegeId, out var privilege))
+            var privilege = GetCatalog().Privilege(request.PrivilegeId);
+            if (privilege == null)
                 throw new FaultException($"privilege With Id = {request.PrivilegeId} Does Not Exist");
 
             var held = security.GetPermissionCheckRoles(request.UserId)
@@ -75,23 +68,11 @@ namespace DG.Tools.XrmMockup
             };
         }
 
-        private Dictionary<Guid, MetaPrivilege> GetCatalog()
+        private PrivilegeCatalogReader GetCatalog()
         {
-            var directory = core.GetMockupSettings().MetadataDirectoryPath ?? "../../Metadata/";
-            return catalogs.GetOrAdd(Path.GetFullPath(Path.Combine(directory, "PrivilegeCatalog.xml")), ReadCatalog);
-        }
-
-        private static Dictionary<Guid, MetaPrivilege> ReadCatalog(string path)
-        {
-            if (!File.Exists(path))
-                throw new MockupException(
-                    $"RetrieveUserPrivilegeByPrivilegeId looks the privilege up in the privilege catalog, but '{path}' does not exist. Generate the metadata again to get it.");
-
-            using (var stream = File.OpenRead(path))
-            {
-                var catalog = (PrivilegeCatalog)new DataContractSerializer(typeof(PrivilegeCatalog)).ReadObject(stream);
-                return catalog.Privileges.GroupBy(p => p.PrivilegeId).ToDictionary(g => g.Key, g => g.First());
-            }
+            var settings = core.GetMockupSettings();
+            return PrivilegeCatalogReader.Find(settings) ?? throw new MockupException(
+                $"RetrieveUserPrivilegeByPrivilegeId looks the privilege up in the privilege catalog, but '{PrivilegeCatalogReader.PathOf(settings)}' does not exist. Generate the metadata again to get it.");
         }
     }
 }
