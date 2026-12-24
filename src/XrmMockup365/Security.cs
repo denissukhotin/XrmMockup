@@ -259,6 +259,18 @@ namespace DG.Tools.XrmMockup
             }
         }
 
+        /// <summary>
+        /// Moving a record to another business unit is an assignment for Dataverse, also when the owner stays the same.
+        /// </summary>
+        internal void CheckMovePermission(Entity entity, EntityReference businessUnit, EntityReference userRef)
+        {
+            if (HasPermission(entity, AccessRights.AssignAccess, userRef)) return;
+
+            RequireTablePrivilege(entity.LogicalName, AccessRights.AssignAccess, userRef);
+            throw new FaultException($"Trying to move entity '{entity.LogicalName}' to business unit '{businessUnit.Id}'" +
+                $", but calling user with id '{userRef.Id}' does not have assign access for that entity");
+        }
+
         internal void ResetEnvironment(XrmDb db)
         {
             Initialize();

@@ -137,6 +137,7 @@ namespace DG.Tools.XrmMockup
         /// its owner's business unit, and business-unit and parent-child access levels are checked against the record's
         /// owning business unit rather than its owner's business unit.
         /// A user's or team's roles reach the business unit of that user or team.
+        /// Naming another owning business unit on Update moves the record, which needs the Assign right.
         /// Default is false.
         /// </summary>
         public bool RecordOwnershipAcrossBusinessUnits { get; set; }

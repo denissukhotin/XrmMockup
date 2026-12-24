@@ -34,6 +34,13 @@ namespace DG.Tools.XrmMockup
                                          $", but calling user with id '{userRef.Id}' does not have write access for that entity");
             }
 
+            var businessUnit = entity.GetAttributeValue<EntityReference>("owningbusinessunit");
+            if (businessUnit != null && core.GetMockupSettings().RecordOwnershipAcrossBusinessUnits &&
+                businessUnit.Id != xrmEntity.GetAttributeValue<EntityReference>("owningbusinessunit")?.Id)
+            {
+                security.CheckMovePermission(xrmEntity, businessUnit, userRef);
+            }
+
             if (core.GetMockupSettings().AppendAndAppendToPrivilegeCheck.GetValueOrDefault(true))
             {
                 var references = entity.Attributes
