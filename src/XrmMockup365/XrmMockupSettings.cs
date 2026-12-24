@@ -81,6 +81,17 @@ namespace DG.Tools.XrmMockup
         public bool? AppendAndAppendToPrivilegeCheck { get; set; }
 
         /// <summary>
+        /// Optional:
+        /// Refuse a Create when the owner of the new record does not hold the Read privilege on its table, as Dataverse
+        /// does. The owner is the one named in the request, otherwise the creator. Read counts at any level through a
+        /// role of the owner itself; for a user, Read through a team counts at organization level only, as for a team
+        /// role whose member's privilege inheritance is "Team privileges only".
+        /// When disabled, Read through a team counts at any level that reaches the new record.
+        /// Default is false.
+        /// </summary>
+        public bool OwnerReadPrivilegeCheckOnCreate { get; set; }
+
+        /// <summary>
         /// Additional Plugin Metatdata for IPlugin direct plugin registration
         /// </summary>
         public MetaPlugin[] IPluginMetadata { get; set; }

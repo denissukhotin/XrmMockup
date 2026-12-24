@@ -755,10 +755,29 @@ namespace DG.Tools.XrmMockup
         /// </summary>
         internal bool HoldsTablePrivilege(string table, AccessRights access, EntityReference caller)
         {
-            return caller == null || caller.Id == Guid.Empty || caller.Id == Core.AdminUserRef.Id ||
-                !SecurityRoles.Values.Any(role => role.Privileges.ContainsKey(table)) ||
+            return NeedsNoPrivilege(table, caller) ||
                 GetPrivilegeDepth(caller.Id, table, access) != null ||
                 GetTeamIds(caller.Id).Any(team => GetPrivilegeDepth(team, table, access) != null);
+        }
+
+        /// <summary>
+        /// Whether the principal can own records of a table: Dataverse requires Read, held at any level through a role
+        /// of its own. For a user, a team's role counts only when it grants Read at organization level.
+        /// </summary>
+        internal void CheckReadPrivilegeOfOwner(string table, EntityReference owner)
+        {
+            if (NeedsNoPrivilege(table, owner) ||
+                GetPrivilegeDepth(owner.Id, table, AccessRights.ReadAccess) != null ||
+                GetTeamIds(owner.Id).Any(team => GetPrivilegeDepth(team, table, AccessRights.ReadAccess) == PrivilegeDepth.Global))
+                return;
+
+            throw MissingPrivilege(table, AccessRights.ReadAccess, owner, "Read Privilege Check For Owner failed. ");
+        }
+
+        private bool NeedsNoPrivilege(string table, EntityReference principal)
+        {
+            return principal == null || principal.Id == Guid.Empty || principal.Id == Core.AdminUserRef.Id ||
+                !SecurityRoles.Values.Any(role => role.Privileges.ContainsKey(table));
         }
 
         internal void RequireTablePrivilege(string table, AccessRights access, EntityReference caller)
@@ -779,13 +798,13 @@ namespace DG.Tools.XrmMockup
             .Select(m => m.GetColumn<Guid>("teamid")).Distinct();
 
         /// <summary>The refusal of Dataverse for a privilege the principal does not hold at all.</summary>
-        private FaultException MissingPrivilege(string table, AccessRights access, EntityReference principal)
+        private FaultException MissingPrivilege(string table, AccessRights access, EntityReference principal, string prefix = "")
         {
             var entityMetadata = Metadata.EntityMetadata.GetMetadata(table);
             var type = access.ToString().Replace("Access", "");
             var privilege = entityMetadata.Privileges?.FirstOrDefault(p => p.PrivilegeType.ToString() == type)?.Name
                 ?? $"prv{type}{entityMetadata.SchemaName ?? table}";
-            var message = $"Principal {(principal.LogicalName == LogicalNames.Team ? "team" : "user")} (Id={principal.Id}) " +
+            var message = $"{prefix}Principal {(principal.LogicalName == LogicalNames.Team ? "team" : "user")} (Id={principal.Id}) " +
                 $"is missing {privilege} privilege on OTC={entityMetadata.ObjectTypeCode} for entity '{table}'.";
             return new FaultException<OrganizationServiceFault>(new OrganizationServiceFault
             {

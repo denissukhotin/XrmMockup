@@ -248,6 +248,14 @@ namespace DG.Tools.XrmMockup
                 owner = clonedEntity.GetAttributeValue<EntityReference>("ownerid");
             }
 
+            // Here and not in CheckSecurity, because a plugin may name another owner before the record is written.
+            // Records the simulator is initialized with have no user.
+            if (userRef != null && core.GetMockupSettings().OwnerReadPrivilegeCheckOnCreate &&
+                Utility.IsValidAttribute("ownerid", entityMetadata))
+            {
+                security.CheckReadPrivilegeOfOwner(clonedEntity.LogicalName, owner);
+            }
+
             Utility.SetOwner(db, security, metadata, clonedEntity, owner,
                 clonedEntity.GetAttributeValue<EntityReference>("owningbusinessunit"));
 
