@@ -914,6 +914,8 @@ namespace DG.Tools.XrmMockup
 
         public IEnumerable<KeyValuePair<string, object>> GetCustomApiInputParameters(OrganizationRequest request) => customApiManager.GetInputParameters(request);
 
+        public EntityReference GetCustomApiBoundRecord(OrganizationRequest request) => customApiManager.GetBoundRecord(request);
+
         public OrganizationResponse ExecuteCustomApi(OrganizationRequest request, PluginContext pluginContext)
         {
             return customApiManager.Execute(request, pluginContext);

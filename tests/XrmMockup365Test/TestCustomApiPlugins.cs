@@ -1,5 +1,6 @@
 using DG.Some.Namespace;
 using DG.Tools.XrmMockup;
+using DG.XrmFramework.BusinessDomain.ServiceContext;
 using Microsoft.Xrm.Sdk;
 using System;
 using Xunit;
@@ -21,7 +22,11 @@ namespace DG.XrmMockupTest
                 if (settings == null)
                 {
                     settings = SettingsVariant.Of(fixture.Settings, s =>
-                        s.CustomApiPlugins = new[] { Tuple.Create("new_PlainEcho", typeof(PlainCustomApiPlugin)) });
+                        s.CustomApiPlugins = new[]
+                        {
+                            Tuple.Create("new_PlainEcho", typeof(PlainCustomApiPlugin)),
+                            Tuple.Create("new_PrimaryEntity", typeof(PrimaryEntityApiPlugin)),
+                        });
                 }
             }
         }
@@ -54,6 +59,32 @@ namespace DG.XrmMockupTest
             var response = crm.GetAdminService().Execute(new OrganizationRequest("dg_CreateAccount") { ["Name"] = "TestAccount" });
 
             Assert.Equal("TestAccount", response.Results["Name"]);
+        }
+
+        [Theory]
+        [InlineData("new_PrimaryEntity")]
+        [InlineData("dg_AccountBoundApi")]
+        public void TestApiBoundToATableKnowsTheRecordItIsCalledOn(string api)
+        {
+            var admin = XrmMockup365.GetInstance(settings).GetAdminService();
+            var account = new EntityReference(Account.EntityLogicalName, admin.Create(new Account { Name = "Called on" }));
+
+            var response = admin.Execute(new OrganizationRequest(api) { ["Target"] = account });
+
+            Assert.Equal(Account.EntityLogicalName, response.Results["PrimaryEntityName"]);
+            Assert.Equal(account.Id, response.Results["PrimaryEntityId"]);
+        }
+
+        [Fact]
+        public void TestApiBoundToNoTableHasNoRecord()
+        {
+            var admin = XrmMockup365.GetInstance(settings).GetAdminService();
+            var account = new EntityReference(Account.EntityLogicalName, admin.Create(new Account { Name = "Only a parameter" }));
+
+            var response = admin.Execute(new OrganizationRequest("dg_UnboundTargetApi") { ["Target"] = account });
+
+            Assert.Null(response.Results["PrimaryEntityName"]);
+            Assert.Equal(Guid.Empty, response.Results["PrimaryEntityId"]);
         }
 
         [Fact]

@@ -80,6 +80,11 @@ namespace DG.Tools.XrmMockup
                 var existingEntity = core.TryRetrieve(primaryRef);
                 pluginContext.PrimaryEntityId = existingEntity == null ? Guid.Empty : existingEntity.Id;
             }
+            else if (core.GetCustomApiBoundRecord(request) is EntityReference boundRecord)
+            {
+                pluginContext.PrimaryEntityName = boundRecord.LogicalName;
+                pluginContext.PrimaryEntityId = core.TryRetrieve(boundRecord)?.Id ?? boundRecord.Id;
+            }
 
             var inputParameters = core.HandlesCustomApi(request.RequestName)
                 ? core.GetCustomApiInputParameters(request)

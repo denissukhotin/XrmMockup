@@ -35,6 +35,10 @@ namespace DG.Tools.XrmMockup
             // A plain IPlugin named in XrmMockupSettings.CustomApiPlugins carries no registration,
             // so its request parameters and response properties are not known and all pass.
             public bool AcceptsAnyParameter { get; set; }
+
+            // Bound to a table: the Target of the call is the record it is called on. How a plain IPlugin is bound
+            // is not known, so its Target counts as well.
+            public bool IsCalledOnARecord { get; set; }
         }
 
         // Optional parameters accepted on any request, which are not part of a Custom API registration
@@ -102,7 +106,8 @@ namespace DG.Tools.XrmMockup
                     Execute = plugin.Execute,
                     RequestParameters = new HashSet<string>(),
                     ResponseProperties = new HashSet<string>(),
-                    AcceptsAnyParameter = true
+                    AcceptsAnyParameter = true,
+                    IsCalledOnARecord = true
                 };
                 _logger.LogInformation("  Registered custom API: {ApiKey} (plain plugin {TypeName})", uniqueName, pluginType.FullName);
             }
@@ -218,6 +223,7 @@ namespace DG.Tools.XrmMockup
                 {
                     Execute = plugin.Execute,
                     RequestParameters = requestParameters,
+                    IsCalledOnARecord = registration.BindingType == BindingType.Entity,
                     ResponseProperties = new HashSet<string>(
                         registration.ResponseProperties?.Select(r => r.UniqueName) ?? Enumerable.Empty<string>())
                 });
@@ -227,6 +233,15 @@ namespace DG.Tools.XrmMockup
         public bool HandlesRequest(string requestName)
         {
             return registeredApis.ContainsKey(requestName);
+        }
+
+        /// <summary>The record a Custom API bound to a table is called on; null for any other request.</summary>
+        internal EntityReference GetBoundRecord(OrganizationRequest request)
+        {
+            return registeredApis.TryGetValue(request.RequestName, out var api) && api.IsCalledOnARecord &&
+                request.Parameters.TryGetValue("Target", out var target)
+                ? target as EntityReference
+                : null;
         }
 
         internal IEnumerable<KeyValuePair<string, object>> GetInputParameters(OrganizationRequest request)

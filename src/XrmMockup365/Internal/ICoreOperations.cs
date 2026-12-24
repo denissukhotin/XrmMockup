@@ -43,6 +43,7 @@ namespace DG.Tools.XrmMockup.Internal
         OrganizationResponse ExecuteAction(OrganizationRequest request);
         bool HandlesCustomApi(string requestName);
         IEnumerable<KeyValuePair<string, object>> GetCustomApiInputParameters(OrganizationRequest request);
+        EntityReference GetCustomApiBoundRecord(OrganizationRequest request);
         OrganizationResponse ExecuteCustomApi(OrganizationRequest request, PluginContext pluginContext);
         bool IsExceptionFreeRequest(string requestName);
 
