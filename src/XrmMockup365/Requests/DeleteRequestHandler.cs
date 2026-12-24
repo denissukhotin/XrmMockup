@@ -40,6 +40,8 @@ namespace DG.Tools.XrmMockup {
             }
 
             if (entity != null) {
+                CheckRestrictedDelete(entity);
+
                 foreach (var relatedEntities in entity.RelatedEntities) {
                     var relationshipMeta = metadata.EntityMetadata.GetMetadata(entity.LogicalName).OneToManyRelationships.FirstOrDefault(r => r.SchemaName == relatedEntities.Key.SchemaName);
 
@@ -66,10 +68,6 @@ namespace DG.Tools.XrmMockup {
                                 core.ExecuteOnRelatedRecord(req, context, checkAccess: false);
                             }
                             break;
-                        case CascadeType.Restrict:
-                            var trace = core.ServiceFactory.GetService<ITracingService>();
-                            trace.Trace($"Delete restricted for {relatedEntities.Key.SchemaName} when trying to delete {entity.LogicalName} with id {entity.Id}");
-                            return new DeleteResponse();
                     }
                 }
 
@@ -77,6 +75,17 @@ namespace DG.Tools.XrmMockup {
             }
 
             return new DeleteResponse();
+        }
+
+        // Comes before any change to the related records.
+        private void CheckRestrictedDelete(Entity entity) {
+            var restricting = metadata.EntityMetadata.GetMetadata(entity.LogicalName).OneToManyRelationships
+                .FirstOrDefault(r => r.CascadeConfiguration.Delete == CascadeType.Restrict && entity.RelatedEntities.Any(e => e.Key.SchemaName == r.SchemaName));
+            if (restricting == null) return;
+
+            var trace = core.ServiceFactory.GetService<ITracingService>();
+            trace.Trace($"Delete restricted for {restricting.SchemaName} when trying to delete {entity.LogicalName} with id {entity.Id}");
+            throw new FaultException("The object you tried to delete is associated with another object and cannot be deleted.");
         }
 
         // The plugins that ran for other related records may have deleted this one or changed its link.
