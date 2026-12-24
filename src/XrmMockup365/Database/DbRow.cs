@@ -113,6 +113,17 @@ namespace DG.Tools.XrmMockup.Database
             foreach (var column in columns) this[column.Key] = column.Value;
         }
 
+        /// <summary>
+        /// Gives each image the id Dataverse keeps next to it. Another image in the column keeps the id, an emptied
+        /// column has none.
+        /// </summary>
+        internal void SetImageIds() {
+            foreach (var column in Table.ImageColumns) {
+                if (!ColumnIsSet(column.Key)) Columns.Remove(column.Value);
+                else if (!ColumnIsSet(column.Value)) this[column.Value] = Guid.NewGuid();
+            }
+        }
+
         private void PruneDeletedReferences() {
             foreach (var key in Columns.Keys.ToList()) {
                 if (Columns[key] is DbRow related && related.IsDeleted) Columns.Remove(key);

@@ -62,6 +62,7 @@ namespace DG.Tools.XrmMockup.Database {
 
             var dbEntity = DbRow.FromEntity(xrmEntity, this, withReferenceChecks);
             dbEntity.Sequence = sequence;
+            dbEntity.SetImageIds();
             if (dbEntity.Id != Guid.Empty)
             {
                 if (this[dbEntity.Table.TableName][dbEntity.Id] != null)
@@ -91,6 +92,7 @@ namespace DG.Tools.XrmMockup.Database {
             {
                 var currentDbRow = GetDbRow(xrmEntity);
                 var dbEntity = DbRow.FromEntity(xrmEntity, this, withReferenceChecks);
+                dbEntity.SetImageIds();
                 CheckAlternateKeyUniqueness(dbEntity, currentDbRow.Id);
                 dbEntity.SetRowVersion(Interlocked.Increment(ref rowVersion));
                 this[dbEntity.Table.TableName][dbEntity.Id] = dbEntity;

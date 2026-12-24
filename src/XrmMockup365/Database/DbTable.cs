@@ -21,10 +21,22 @@ namespace DG.Tools.XrmMockup.Database {
             }
         }
 
+        private KeyValuePair<string, string>[] _imageColumns;
+        /// <summary>Each image column with the column that holds the id of its image.</summary>
+        public KeyValuePair<string, string>[] ImageColumns {
+            get {
+                if (_imageColumns == null) _imageColumns = AttributeMetadata.Values.OfType<ImageAttributeMetadata>()
+                    .Select(x => new KeyValuePair<string, string>(x.LogicalName, x.AttributeOf ?? x.LogicalName + "id"))
+                    .Where(x => AttributeMetadata.ContainsKey(x.Value)).ToArray();
+                return _imageColumns;
+            }
+        }
+
         internal void ReplaceMetadata(EntityMetadata metadata)
         {
             Metadata = metadata;
             _attributeMetadata = null;
+            _imageColumns = null;
         }
 
         public DbTable(EntityMetadata entityMetadata) {
