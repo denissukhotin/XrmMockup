@@ -1,4 +1,5 @@
 ﻿using DG.Tools.XrmMockup.Database;
+using DG.Tools.XrmMockup.Internal;
 using Microsoft.Crm.Sdk.Messages;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Metadata;
@@ -26,6 +27,22 @@ namespace DG.Tools.XrmMockup {
             return this.RequestName == RequestName;
         }
         abstract internal OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef);
+
+        /// <summary>
+        /// Executes the main operation of a request in the pipeline. Overridden by handlers that carry the request
+        /// out through other requests, which then go through the pipeline as sent by this one.
+        /// </summary>
+        virtual internal OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef, ExecutionPipelineContext context)
+        {
+            return Execute(request, userRef);
+        }
+
+        /// <summary>Sends a request that carries out (a part of) the request of the given context.</summary>
+        protected OrganizationResponse ExecuteFor(ExecutionPipelineContext context, OrganizationRequest request, EntityReference userRef)
+        {
+            return core.Execute(request, userRef, null, context);
+        }
+
         virtual internal void CheckSecurity(OrganizationRequest orgRequest, EntityReference userRef)
         {
         }

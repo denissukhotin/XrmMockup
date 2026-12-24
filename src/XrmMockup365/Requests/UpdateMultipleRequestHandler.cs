@@ -5,6 +5,7 @@ using System.ServiceModel;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
 using DG.Tools.XrmMockup.Database;
+using DG.Tools.XrmMockup.Internal;
 using XrmPluginCore.Enums;
 
 namespace DG.Tools.XrmMockup
@@ -17,6 +18,11 @@ namespace DG.Tools.XrmMockup
         }
 
         internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef)
+        {
+            return Execute(orgRequest, userRef, null);
+        }
+
+        internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef, ExecutionPipelineContext context)
         {
             var request = MakeRequest<UpdateMultipleRequest>(orgRequest);
 
@@ -45,7 +51,7 @@ namespace DG.Tools.XrmMockup
                     Target = entity
                 };
 
-                core.Execute(updateRequest, userRef);
+                ExecuteFor(context, updateRequest, userRef);
             }
 
             return new UpdateMultipleResponse();

@@ -796,7 +796,7 @@ namespace DG.Tools.XrmMockup
         }
 
         public OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef,
-            PluginContext parentPluginContext)
+            PluginContext parentPluginContext, ExecutionPipelineContext sentBy = null)
         {
             // Standard-table bulk writes are atomic, including writes performed by their
             // pre/post-operation plugins. ExecuteMultiple intentionally remains per-item.
@@ -809,7 +809,7 @@ namespace DG.Tools.XrmMockup
                 atomicRequestDepth++;
                 try
                 {
-                    return pipeline.Execute(request, userRef, parentPluginContext);
+                    return pipeline.Execute(request, userRef, parentPluginContext, sentBy);
                 }
                 catch
                 {
@@ -822,7 +822,7 @@ namespace DG.Tools.XrmMockup
                     atomicRequestDepth--;
                 }
             }
-            return pipeline.Execute(request, userRef, parentPluginContext);
+            return pipeline.Execute(request, userRef, parentPluginContext, sentBy);
         }
 
         // Requests already running inside a request that is undone as a whole when it fails.
@@ -846,6 +846,12 @@ namespace DG.Tools.XrmMockup
         // ── ICoreOperations — infrastructure methods the pipeline calls back into Core for ──
 
         public bool HasMockupExtensions => settings.MockUpExtensions.Count != 0;
+
+        public bool HoldsGlobalPrivilege(EntityReference user, string privilegeName)
+        {
+            return user.Id == AdminUserRef.Id ||
+                security.GetPermissionCheckRoles(user.Id).Any(role => role.GlobalPrivileges?.ContainsKey(privilegeName) == true);
+        }
 
         public EntityReference GetBusinessUnit(EntityReference owner)
         {

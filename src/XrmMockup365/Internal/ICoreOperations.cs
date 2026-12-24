@@ -36,8 +36,12 @@ namespace DG.Tools.XrmMockup.Internal
         // Request handler list — used by pipeline for security check and pre-op init
         List<RequestHandler> RequestHandlers { get; }
 
-        // Recursive entry point for nested requests (Assign → Update, SetState → Update)
-        OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef, PluginContext parentPluginContext);
+        // Recursive entry point for nested requests (Assign → Update, SetState → Update). A request that carries out
+        // another one, such as the request for one record of a bulk request, names it as sentBy.
+        OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef, PluginContext parentPluginContext, ExecutionPipelineContext sentBy = null);
+
+        // Security — a privilege that is not tied to a table, through own and team roles
+        bool HoldsGlobalPrivilege(EntityReference user, string privilegeName);
 
         // Dispatch helpers — Core owns the managers so the pipeline delegates through these
         OrganizationResponse ExecuteAction(OrganizationRequest request);

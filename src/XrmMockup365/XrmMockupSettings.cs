@@ -170,6 +170,19 @@ namespace DG.Tools.XrmMockup
         public IEnumerable<Tuple<string, Type>> CustomApiPlugins { get; set; }
 
         /// <summary>
+        /// Optional:
+        /// Honour the optional parameters that skip custom logic on a request: BypassBusinessLogicExecution
+        /// (CustomSync, CustomAsync or both) and BypassCustomPluginExecution. Synchronous logic is plugins and
+        /// real-time workflows, asynchronous logic is asynchronous plugins and background workflows. As in Dataverse,
+        /// a user without the privilege prvBypassCustomBusinessLogic respectively prvBypassCustomPlugins is refused;
+        /// the privileges are read from the global privileges of the roles in the metadata.
+        /// BypassBusinessLogicExecutionStepIds is not supported, since steps have no ids here, and throws.
+        /// When disabled, the parameters are ignored and all logic runs.
+        /// Default is false.
+        /// </summary>
+        public bool EnableCustomLogicBypass { get; set; }
+
+        /// <summary>
         /// Optional file path for diagnostic logging. When set, XrmMockup writes startup
         /// information (discovered plugins, workflows, custom APIs) to this file.
         /// </summary>

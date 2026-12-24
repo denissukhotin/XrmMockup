@@ -24,6 +24,10 @@ namespace DG.Tools.XrmMockup.Internal
         public EntityCollection EntityCollection { get; set; }
         public bool ShouldTrigger { get; set; }
 
+        // Custom logic the caller asked to skip, see XrmMockupSettings.EnableCustomLogicBypass
+        public bool BypassCustomSync { get; set; }
+        public bool BypassCustomAsync { get; set; }
+
         // Images — populated at specific stage boundaries
         public Entity PreImage { get; set; }       // fetched before PreValidation
         public Entity SyncPostImage { get; set; }  // fetched at start of PostOperation (sync)

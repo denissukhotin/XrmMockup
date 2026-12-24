@@ -16,7 +16,12 @@ namespace DG.Tools.XrmMockup {
     internal class UpsertRequestHandler : RequestHandler {
         internal UpsertRequestHandler(Core core, XrmDb db, MetadataSkeleton metadata, Security security) : base(core, db, metadata, security, nameof(EventOperation.Upsert)) {}
 
-        internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef) {
+        internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef)
+        {
+            return Execute(orgRequest, userRef, null);
+        }
+
+        internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef, ExecutionPipelineContext context) {
             var request = MakeRequest<UpsertRequest>(orgRequest);
             var resp = new UpsertResponse();
             var target = request.Target;
@@ -25,14 +30,14 @@ namespace DG.Tools.XrmMockup {
                 var req = new UpdateRequest();
                 target.Id = entityId.Value;
                 req.Target = target;
-                core.Execute(req, userRef);
+                ExecuteFor(context, req, userRef);
                 resp.Results["RecordCreated"] = false;
                 resp.Results["Target"] = target.ToEntityReferenceWithKeyAttributes();
             } else {
                 var req = new CreateRequest {
                     Target = target
                 };
-                target.Id = (core.Execute(req, userRef) as CreateResponse).id;
+                target.Id = (ExecuteFor(context, req, userRef) as CreateResponse).id;
                 resp.Results["RecordCreated"] = true;
                 resp.Results["Target"] = target.ToEntityReferenceWithKeyAttributes();
             }

@@ -34,9 +34,10 @@ namespace DG.Tools.XrmMockup
         }
 
         public OrganizationResponse Execute(OrganizationRequest request, EntityReference userRef,
-            PluginContext parentPluginContext)
+            PluginContext parentPluginContext, ExecutionPipelineContext sentBy = null)
         {
             var ctx = BuildPipelineContext(request, userRef, parentPluginContext);
+            ReadCustomLogicBypass(ctx, sentBy);
             ExecutePreValidationStage(ctx);
             ExecuteSecurityAndInit(ctx);
             ExecutePreOperationStage(ctx);
@@ -165,6 +166,43 @@ namespace DG.Tools.XrmMockup
             };
         }
 
+        /// <summary>
+        /// Reads the optional parameters that skip custom logic. A request that carries out another one skips what
+        /// that one skips; the privilege was checked there.
+        /// https://learn.microsoft.com/power-apps/developer/data-platform/bypass-custom-business-logic
+        /// </summary>
+        private void ReadCustomLogicBypass(ExecutionPipelineContext ctx, ExecutionPipelineContext sentBy)
+        {
+            if (!core.GetMockupSettings().EnableCustomLogicBypass) return;
+
+            var parameters = ctx.Request.Parameters;
+            if (parameters.ContainsKey("BypassBusinessLogicExecutionStepIds"))
+                throw new NotImplementedException("BypassBusinessLogicExecutionStepIds is not supported: plugin steps have no ids in XrmMockup.");
+
+            var kinds = parameters.TryGetValue("BypassBusinessLogicExecution", out var logic) && logic is string names
+                ? names.Split(',').Select(name => name.Trim()).ToArray()
+                : new string[0];
+            var bypassSync = kinds.Contains("CustomSync", StringComparer.OrdinalIgnoreCase);
+            var bypassAsync = kinds.Contains("CustomAsync", StringComparer.OrdinalIgnoreCase);
+            if (bypassSync || bypassAsync)
+                RequireGlobalPrivilege(ctx.UserRef, "prvBypassCustomBusinessLogic");
+
+            if (parameters.TryGetValue("BypassCustomPluginExecution", out var plugins) && plugins is bool bypassPlugins && bypassPlugins)
+            {
+                RequireGlobalPrivilege(ctx.UserRef, "prvBypassCustomPlugins");
+                bypassSync = true;
+            }
+
+            ctx.BypassCustomSync = bypassSync || sentBy?.BypassCustomSync == true;
+            ctx.BypassCustomAsync = bypassAsync || sentBy?.BypassCustomAsync == true;
+        }
+
+        private void RequireGlobalPrivilege(EntityReference userRef, string privilegeName)
+        {
+            if (!core.HoldsGlobalPrivilege(userRef, privilegeName))
+                throw new FaultException($"Principal user (Id={userRef.Id}) is missing {privilegeName} privilege");
+        }
+
         // ── Stage 2: PreValidation (stage 10) ────────────────────────────────────
 
         private void ExecutePreValidationStage(ExecutionPipelineContext ctx)
@@ -173,8 +211,9 @@ namespace DG.Tools.XrmMockup
 
             pluginManager.TriggerSystem(ctx.RequestMessage, ExecutionStage.PreValidation,
                 ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext);
-            pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreValidation,
-                ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext, (_) => true);
+            if (!ctx.BypassCustomSync)
+                pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreValidation,
+                    ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext, (_) => true);
         }
 
         // ── Stage 3: security check + attribute initialisation ───────────────────
@@ -198,17 +237,20 @@ namespace DG.Tools.XrmMockup
             if (ctx.Request.Parameters.TryGetValue(TagParameter, out var tag))
                 ctx.PluginContext.SharedVariables[TagParameter] = tag;
 
-            pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
-                ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext,
-                p => p.GetExecutionOrder() == 0);
+            if (!ctx.BypassCustomSync)
+            {
+                pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
+                    ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext,
+                    p => p.GetExecutionOrder() == 0);
 
-            if (ctx.Settings.TriggerWorkflows)
-                workflowManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
-                    ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext);
+                if (ctx.Settings.TriggerWorkflows)
+                    workflowManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
+                        ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext);
 
-            pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
-                ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext,
-                p => p.GetExecutionOrder() != 0);
+                pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
+                    ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext,
+                    p => p.GetExecutionOrder() != 0);
+            }
 
             pluginManager.TriggerSystem(ctx.RequestMessage, ExecutionStage.PreOperation,
                 ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext);
@@ -231,7 +273,7 @@ namespace DG.Tools.XrmMockup
                         Target = new Entity(assignRequest.Target.LogicalName, assignRequest.Target.Id)
                     };
                     req.Target.Attributes["ownerid"] = assignRequest.Assignee;
-                    core.Execute(req, userRef, ctx.ParentPluginContext);
+                    core.Execute(req, userRef, ctx.ParentPluginContext, ctx);
                 }
                 return new AssignResponse();
             }
@@ -248,7 +290,7 @@ namespace DG.Tools.XrmMockup
                     };
                     req.Target.Attributes["statecode"] = setstateRequest.State;
                     req.Target.Attributes["statuscode"] = setstateRequest.Status;
-                    core.Execute(req, userRef, ctx.ParentPluginContext);
+                    core.Execute(req, userRef, ctx.ParentPluginContext, ctx);
                 }
                 return new SetStateResponse();
             }
@@ -261,7 +303,7 @@ namespace DG.Tools.XrmMockup
 
             var handler = core.RequestHandlers.FirstOrDefault(x => x.HandlesRequest(request.RequestName));
             if (handler != null)
-                return handler.Execute(request, userRef);
+                return handler.Execute(request, userRef, ctx);
 
             if (core.IsExceptionFreeRequest(request.RequestName))
                 return new OrganizationResponse();
@@ -320,29 +362,35 @@ namespace DG.Tools.XrmMockup
                 ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
                 ctx.SystemInjectedAttributes);
 
-            pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
-                ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
-                p => p.GetExecutionOrder() == 0, ctx.SystemInjectedAttributes);
-
-            if (ctx.Settings.TriggerWorkflows)
-                workflowManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
+            if (!ctx.BypassCustomSync)
+            {
+                pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
                     ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
-                    ctx.SystemInjectedAttributes);
+                    p => p.GetExecutionOrder() == 0, ctx.SystemInjectedAttributes);
 
-            pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
-                ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
-                p => p.GetExecutionOrder() != 0, ctx.SystemInjectedAttributes);
+                if (ctx.Settings.TriggerWorkflows)
+                    workflowManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
+                        ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
+                        ctx.SystemInjectedAttributes);
+
+                pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
+                    ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
+                    p => p.GetExecutionOrder() != 0, ctx.SystemInjectedAttributes);
+            }
 
             // Stage async work — re-fetch post-image so async jobs see the final committed state
             ctx.AsyncPostImage = core.TryRetrieve(ctx.PrimaryRef);
-            pluginManager.StageAsync(ctx.RequestMessage, ExecutionStage.PostOperation,
-                ctx.EntityInfo.Item1, ctx.PreImage, ctx.AsyncPostImage, ctx.PluginContext,
-                ctx.SystemInjectedAttributes);
-
-            if (ctx.Settings.TriggerWorkflows)
-                workflowManager.StageAsync(ctx.RequestMessage, ExecutionStage.PostOperation,
+            if (!ctx.BypassCustomAsync)
+            {
+                pluginManager.StageAsync(ctx.RequestMessage, ExecutionStage.PostOperation,
                     ctx.EntityInfo.Item1, ctx.PreImage, ctx.AsyncPostImage, ctx.PluginContext,
                     ctx.SystemInjectedAttributes);
+
+                if (ctx.Settings.TriggerWorkflows)
+                    workflowManager.StageAsync(ctx.RequestMessage, ExecutionStage.PostOperation,
+                        ctx.EntityInfo.Item1, ctx.PreImage, ctx.AsyncPostImage, ctx.PluginContext,
+                        ctx.SystemInjectedAttributes);
+            }
 
             // Async jobs only fire at the top-level call, not from within a plugin
             if (ctx.ParentPluginContext == null)
