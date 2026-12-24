@@ -38,6 +38,8 @@ namespace DG.Tools.XrmMockup
         {
             var ctx = BuildPipelineContext(request, userRef, parentPluginContext);
             ReadCustomLogicBypass(ctx, sentBy);
+            ctx.MergeSingleAndMultiple = !core.GetMockupSettings().DataverseBulkPipeline ||
+                !IsBulkWrite(request) && (sentBy == null || !IsBulkWrite(sentBy.Request));
             ExecutePreValidationStage(ctx);
             ExecuteSecurityAndInit(ctx);
             ExecutePreOperationStage(ctx);
@@ -213,7 +215,8 @@ namespace DG.Tools.XrmMockup
                 ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext);
             if (!ctx.BypassCustomSync)
                 pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreValidation,
-                    ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext, (_) => true);
+                    ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext, (_) => true,
+                    mergeSingleAndMultiple: ctx.MergeSingleAndMultiple);
         }
 
         // ── Stage 3: security check + attribute initialisation ───────────────────
@@ -241,7 +244,7 @@ namespace DG.Tools.XrmMockup
             {
                 pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
                     ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext,
-                    p => p.GetExecutionOrder() == 0);
+                    p => p.GetExecutionOrder() == 0, mergeSingleAndMultiple: ctx.MergeSingleAndMultiple);
 
                 if (ctx.Settings.TriggerWorkflows)
                     workflowManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
@@ -249,7 +252,7 @@ namespace DG.Tools.XrmMockup
 
                 pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PreOperation,
                     ctx.EntityInfo.Item1, ctx.PreImage, null, ctx.PluginContext,
-                    p => p.GetExecutionOrder() != 0);
+                    p => p.GetExecutionOrder() != 0, mergeSingleAndMultiple: ctx.MergeSingleAndMultiple);
             }
 
             pluginManager.TriggerSystem(ctx.RequestMessage, ExecutionStage.PreOperation,
@@ -366,7 +369,7 @@ namespace DG.Tools.XrmMockup
             {
                 pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
                     ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
-                    p => p.GetExecutionOrder() == 0, ctx.SystemInjectedAttributes);
+                    p => p.GetExecutionOrder() == 0, ctx.SystemInjectedAttributes, mergeSingleAndMultiple: ctx.MergeSingleAndMultiple);
 
                 if (ctx.Settings.TriggerWorkflows)
                     workflowManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
@@ -375,7 +378,7 @@ namespace DG.Tools.XrmMockup
 
                 pluginManager.TriggerSync(ctx.RequestMessage, ExecutionStage.PostOperation,
                     ctx.EntityInfo.Item1, ctx.PreImage, ctx.SyncPostImage, ctx.PluginContext,
-                    p => p.GetExecutionOrder() != 0, ctx.SystemInjectedAttributes);
+                    p => p.GetExecutionOrder() != 0, ctx.SystemInjectedAttributes, mergeSingleAndMultiple: ctx.MergeSingleAndMultiple);
             }
 
             // Stage async work — re-fetch post-image so async jobs see the final committed state
@@ -438,6 +441,13 @@ namespace DG.Tools.XrmMockup
         }
 
         // ── Pure helpers ──────────────────────────────────────────────────────────
+
+        // A bulk write runs the steps of its own message once for all records. The steps of the single message run
+        // when the request for each record goes through the pipeline.
+        private static bool IsBulkWrite(OrganizationRequest request)
+        {
+            return request.RequestName == "CreateMultiple" || request.RequestName == "UpdateMultiple" || request.RequestName == "UpsertMultiple";
+        }
 
         private static string RequestNameToMessageName(string requestName)
         {

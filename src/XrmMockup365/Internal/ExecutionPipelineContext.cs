@@ -24,6 +24,10 @@ namespace DG.Tools.XrmMockup.Internal
         public EntityCollection EntityCollection { get; set; }
         public bool ShouldTrigger { get; set; }
 
+        // Whether the steps of the message's counterpart run too, those of CreateMultiple for a Create and the other
+        // way round. False inside a bulk request that lets each step run once, see XrmMockupSettings.DataverseBulkPipeline
+        public bool MergeSingleAndMultiple { get; set; }
+
         // Custom logic the caller asked to skip, see XrmMockupSettings.EnableCustomLogicBypass
         public bool BypassCustomSync { get; set; }
         public bool BypassCustomAsync { get; set; }

@@ -18,16 +18,20 @@ namespace DG.XrmMockupTest
         private static readonly object settingsLock = new object();
         private static XrmMockupSettings bulkSettings;
 
-        // A step on every write to a contact. Its runs and their depth are read from the trace log.
-        private static readonly MetaPlugin[] contactSteps = new[] { "Create", "Update", "Delete" }.Select(message => new MetaPlugin
-        {
-            PluginTypeAssemblyName = "TestPluginAssembly365",
-            AssemblyName = typeof(ContactRefuseInPostOp).FullName,
-            MessageName = message,
-            PrimaryEntity = "contact",
-            Rank = 100,
-            Stage = 40,
-        }).ToArray();
+        // A step in each stage of every write to a contact. Their runs and depth are read from the trace log.
+        private static readonly int[] stages = { 10, 20, 40 };
+        private static readonly MetaPlugin[] contactSteps =
+            (from message in new[] { "Create", "Update", "Delete" }
+             from stage in stages
+             select new MetaPlugin
+             {
+                 PluginTypeAssemblyName = "TestPluginAssembly365",
+                 AssemblyName = typeof(ContactRefuseInPostOp).FullName,
+                 MessageName = message,
+                 PrimaryEntity = "contact",
+                 Rank = 100,
+                 Stage = stage,
+             }).ToArray();
 
         private readonly XrmMockup365 crm;
         private readonly IOrganizationService admin;
@@ -75,6 +79,43 @@ namespace DG.XrmMockupTest
 
         private List<PluginTraceLog> Runs() =>
             crm.PluginTraceLog.Where(l => l.TypeName == typeof(ContactRefuseInPostOp).FullName).ToList();
+
+        // Registered on CreateMultiple and UpdateMultiple of contacts, in one stage.
+        private int BulkStepRuns() =>
+            crm.PluginTraceLog.Count(l => l.TypeName == typeof(SetCityOnCreateUpdateMultiple).FullName);
+
+        [Theory]
+        [MemberData(nameof(BulkRequests))]
+        public void TestEveryStepOfARecordRunsOnce(string bulk, Func<Guid, Guid, OrganizationRequest> request, string[] messages)
+        {
+            admin.Execute(OnTwoContacts(request));
+
+            Assert.Equal(messages.SelectMany(m => stages.Select(s => $"{bulk}: {m}")), Runs().Select(l => $"{bulk}: {l.MessageName}"));
+        }
+
+        [Fact]
+        public void TestStepOfTheBulkMessageRunsOnceForAllRecords()
+        {
+            var ids = ((CreateMultipleResponse)admin.Execute(new CreateMultipleRequest
+            {
+                Targets = Contacts(new Contact { FirstName = "1" }, new Contact { FirstName = "2" })
+            })).Ids;
+
+            Assert.Equal(1, BulkStepRuns());
+            // What it and the step of the single message put into the records is written.
+            Assert.All(ids, id => Assert.Equal("Copenhagen", Contact.Retrieve(admin, id).Address2_City));
+            Assert.All(ids, id => Assert.Equal("Denmark", Contact.Retrieve(admin, id).Address2_Country));
+        }
+
+        [Fact]
+        public void TestStepOfTheBulkMessageRunsForASingleRecord()
+        {
+            var id = admin.Create(new Contact { FirstName = "Single" });
+            Assert.Equal(1, BulkStepRuns());
+
+            admin.Execute(new UpsertMultipleRequest { Targets = Contacts(new Contact(id) { FirstName = "Changed" }, new Contact(Guid.NewGuid()) { FirstName = "New" }) });
+            Assert.Equal(3, BulkStepRuns());
+        }
 
         [Theory]
         [MemberData(nameof(BulkRequests))]

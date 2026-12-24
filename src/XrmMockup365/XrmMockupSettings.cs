@@ -186,7 +186,9 @@ namespace DG.Tools.XrmMockup
         /// Optional:
         /// Run the plugins of CreateMultiple, UpdateMultiple, UpsertMultiple, DeleteMultiple and Upsert as Dataverse does:
         /// the plugins of each record keep the call depth and the parent context of the plugin that sent the request,
-        /// instead of running as if the record had been written from outside.
+        /// instead of running as if the record had been written from outside; and every step runs once, a step on the
+        /// single message for each record and a step on the bulk message for the whole request. When disabled, both
+        /// also run for the counterpart of the message, so a step on Create runs twice for a record of a CreateMultiple.
         /// Default is false.
         /// </summary>
         public bool DataverseBulkPipeline { get; set; }

@@ -321,11 +321,15 @@ namespace DG.Tools.XrmMockup
             }
         }
 
+        /// <param name="mergeSingleAndMultiple">
+        /// Also run the steps of the message's counterpart: those of CreateMultiple for a Create, and the other way round.
+        /// </param>
         public void TriggerSync(string operation, ExecutionStage stage,
                 object entity, Entity preImage, Entity postImage, PluginContext pluginContext, Func<PluginTrigger, bool> executionOrderFilter,
-                ISet<string> systemInjectedAttributes = null)
+                ISet<string> systemInjectedAttributes = null, bool mergeSingleAndMultiple = true)
         {
             TriggerSyncInternal(operation, stage, entity, preImage, postImage, pluginContext, executionOrderFilter, systemInjectedAttributes);
+            if (!mergeSingleAndMultiple) return;
 
             // Check if this is a Single -> Multiple request
             var isKnownOp = Enum.TryParse<EventOperationEnum>(operation, out var knownOp);
