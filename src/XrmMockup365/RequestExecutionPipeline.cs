@@ -321,8 +321,12 @@ namespace DG.Tools.XrmMockup
         {
             if (!ctx.ShouldTrigger) return;
 
-            // Populate OutputParameters for retrieve operations so plugins can read them
-            if (ctx.Request is RetrieveMultipleRequest)
+            // Populate OutputParameters so plugins can read them: the id of a new record, the result of a retrieve
+            if (ctx.Request is CreateRequest)
+            {
+                ctx.PluginContext.OutputParameters["id"] = (ctx.Response as CreateResponse)?.id;
+            }
+            else if (ctx.Request is RetrieveMultipleRequest)
             {
                 ctx.PluginContext.OutputParameters["BusinessEntityCollection"] =
                     (ctx.Response as RetrieveMultipleResponse)?.EntityCollection;
