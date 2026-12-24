@@ -476,6 +476,71 @@ namespace DG.XrmMockupTest
         }
 
         [Fact]
+        public void TestNewFileReplacesTheFileOfTheColumn()
+        {
+            var email = new Email { Subject = "Test Email" };
+            email.Id = orgAdminService.Create(email);
+            var otherEmail = new Email { Subject = "Other Email" };
+            otherEmail.Id = orgAdminService.Create(otherEmail);
+            UploadFile(otherEmail.ToEntityReference(), "other");
+
+            var replaced = Guid.Empty;
+            foreach (var content in new[] { "first", "second", "third", "fourth", "fifth" })
+            {
+                var fileId = UploadFile(email.ToEntityReference(), content);
+
+                Assert.Equal(content, DownloadFile(email.ToEntityReference()));
+                var record = orgAdminService.Retrieve(email.LogicalName, email.Id, new ColumnSet("descriptionblobid"));
+                Assert.Equal(fileId, record.GetAttributeValue<Guid?>("descriptionblobid"));
+
+                // The replaced file is gone, so deleting it cannot empty the column.
+                if (replaced != Guid.Empty)
+                    Assert.Throws<FaultException>(() => orgAdminService.Execute(new DeleteFileRequest { FileId = replaced }));
+                replaced = fileId;
+            }
+
+            Assert.Equal("other", DownloadFile(otherEmail.ToEntityReference()));
+        }
+
+        private Guid UploadFile(EntityReference target, string content)
+        {
+            var token = ((InitializeFileBlocksUploadResponse)orgAdminService.Execute(new InitializeFileBlocksUploadRequest
+            {
+                Target = target,
+                FileName = "test.txt",
+                FileAttributeName = "descriptionblobid"
+            })).FileContinuationToken;
+            var blockId = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
+            orgAdminService.Execute(new UploadBlockRequest
+            {
+                FileContinuationToken = token,
+                BlockId = blockId,
+                BlockData = Encoding.UTF8.GetBytes(content)
+            });
+            return ((CommitFileBlocksUploadResponse)orgAdminService.Execute(new CommitFileBlocksUploadRequest
+            {
+                FileContinuationToken = token,
+                BlockList = new[] { blockId },
+                MimeType = "text/plain"
+            })).FileId;
+        }
+
+        private string DownloadFile(EntityReference target)
+        {
+            var file = (InitializeFileBlocksDownloadResponse)orgAdminService.Execute(new InitializeFileBlocksDownloadRequest
+            {
+                Target = target,
+                FileAttributeName = "descriptionblobid"
+            });
+            return Encoding.UTF8.GetString(((DownloadBlockResponse)orgAdminService.Execute(new DownloadBlockRequest
+            {
+                FileContinuationToken = file.FileContinuationToken,
+                Offset = 0,
+                BlockLength = file.FileSizeInBytes
+            })).Data);
+        }
+
+        [Fact]
         public void TestDeleteUnknownFileThrows()
         {
             Assert.Throws<FaultException>(() => orgAdminService.Execute(new DeleteFileRequest { FileId = Guid.NewGuid() }));

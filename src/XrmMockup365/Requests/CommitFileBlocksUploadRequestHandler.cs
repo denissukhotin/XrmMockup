@@ -57,6 +57,18 @@ namespace DG.Tools.XrmMockup
             target[session.FileAttributeName] = session.FileAttachmentId;
             db.Update(target);
 
+            // A file column holds one file: the new file replaces the one stored before, with its attachment row.
+            var replacedFile = core.FileBlockStore.FindCommittedFile(session.Target, session.FileAttributeName);
+            if (replacedFile != null)
+            {
+                core.FileBlockStore.RemoveCommittedFile(replacedFile.FileAttachmentId);
+                var attachment = db.GetEntityOrNull(new EntityReference("fileattachment", replacedFile.FileAttachmentId));
+                if (attachment != null)
+                {
+                    db.Delete(attachment);
+                }
+            }
+
             core.FileBlockStore.CommitUpload(request.FileContinuationToken, committedFile);
 
             var resp = new CommitFileBlocksUploadResponse();
