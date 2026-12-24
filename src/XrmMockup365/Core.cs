@@ -448,6 +448,7 @@ namespace DG.Tools.XrmMockup
             new UpsertRequestHandler(this, db, metadata, security),
             new RetrieveAttributeRequestHandler(this, db, metadata, security),
             new WhoAmIRequestHandler(this, db, metadata, security),
+            new RetrieveUserPrivilegeByPrivilegeIdRequestHandler(this, db, metadata, security),
             new RetrieveAllEntitiesRequestHandler(this, db, metadata, security),
             new RetrievePrincipalAccessRequestHandler(this, db, metadata, security),
             new RetrieveMetadataChangesRequestHandler(this, db, metadata, security),
