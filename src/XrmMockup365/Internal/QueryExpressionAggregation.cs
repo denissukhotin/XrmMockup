@@ -21,6 +21,9 @@ namespace DG.Tools.XrmMockup.Internal
             internal XrmAttributeExpression Expression;
         }
 
+        private static readonly XrmDateTimeGrouping[] supportedDateGroupings =
+            { XrmDateTimeGrouping.None, XrmDateTimeGrouping.Day, XrmDateTimeGrouping.Month, XrmDateTimeGrouping.Year };
+
         internal static bool IsAggregate(QueryExpression query)
         {
             return GetColumns(query).Any(c => c.Expression.AggregateType != XrmAggregateType.None || c.Expression.HasGroupBy);
@@ -59,8 +62,9 @@ namespace DG.Tools.XrmMockup.Internal
             foreach (var column in columns)
             {
                 var expression = column.Expression;
-                if (!entityMetadata.TryGetValue(column.EntityName, out var entity) ||
-                    !entity.Attributes.Any(attribute => attribute.LogicalName == expression.AttributeName))
+                entityMetadata.TryGetValue(column.EntityName, out var entity);
+                var attributeMetadata = entity?.Attributes.FirstOrDefault(attribute => attribute.LogicalName == expression.AttributeName);
+                if (attributeMetadata == null)
                 {
                     var entityName = entity?.SchemaName ?? column.EntityName;
                     throw new FaultException<OrganizationServiceFault>(new OrganizationServiceFault(),
@@ -70,8 +74,10 @@ namespace DG.Tools.XrmMockup.Internal
                     throw new FaultException("Aggregate columns must have unique, non-empty aliases.");
                 if (expression.HasGroupBy != (expression.AggregateType == XrmAggregateType.None))
                     throw new FaultException("Each aggregate column must specify an aggregate type or be a group-by column.");
-                if (expression.DateTimeGrouping != XrmDateTimeGrouping.None)
-                    throw new NotImplementedException("Date grouping in aggregate queries is not supported.");
+                if (expression.HasGroupBy && attributeMetadata is DateTimeAttributeMetadata && expression.DateTimeGrouping == XrmDateTimeGrouping.None)
+                    throw new FaultException($"Invalid value '' for dategrouping: the date column '{expression.AttributeName}' can only be grouped by a part of the date.");
+                if (!supportedDateGroupings.Contains(expression.DateTimeGrouping))
+                    throw new NotImplementedException($"Date grouping by {expression.DateTimeGrouping} in aggregate queries is not supported.");
             }
         }
 
@@ -132,7 +138,17 @@ namespace DG.Tools.XrmMockup.Internal
 
         private static object GetValue(Entity row, AggregateColumn column)
         {
-            return GetValue(row, column.SourceName);
+            var value = GetValue(row, column.SourceName);
+            if (!(value is DateTime date)) return value;
+
+            // The part of the value as it is stored: users' time zones are not simulated.
+            switch (column.Expression.DateTimeGrouping)
+            {
+                case XrmDateTimeGrouping.Day: return date.Day;
+                case XrmDateTimeGrouping.Month: return date.Month;
+                case XrmDateTimeGrouping.Year: return date.Year;
+                default: return value;
+            }
         }
 
         private static object GetValue(Entity row, string sourceName)

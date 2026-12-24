@@ -1,4 +1,5 @@
 ﻿using Microsoft.Xrm.Sdk.Query;
+using System;
 using System.ServiceModel;
 using System.Linq;
 using System.Xml.Linq;
@@ -20,9 +21,8 @@ namespace DG.Tools.XrmMockup {
             if (entity.Element("all-attributes") != null) {
                 query.ColumnSet.AllColumns = true;
             }
-            foreach (var column in entity.Elements("attribute")) {
-                query.ColumnSet.Columns.Add(column.Attribute("name").Value);
-            }
+            var aggregate = IsTrue(fetch.Attribute("aggregate"));
+            AddColumns(query.ColumnSet, entity, aggregate);
 
             if (entity.Element("filter") != null) {
                 query.Criteria = FilterExpFromXml(entity.Element("filter").ToString());
@@ -43,17 +43,74 @@ namespace DG.Tools.XrmMockup {
 
             foreach (var order in entity.Elements("order")) {
                 var orderExp = new OrderExpression() {
-                    AttributeName = order.Attribute("attribute").Value,
+                    AttributeName = (string)order.Attribute("attribute"),
+                    Alias = (string)order.Attribute("alias"),
                     OrderType = order.Attribute("descending") == null || order.Attribute("descending").Value == "false" ? OrderType.Ascending : OrderType.Descending
                 };
                 query.Orders.Add(orderExp);
             }
 
             foreach (var linkEntity in entity.Elements("link-entity")) {
-                query.LinkEntities.Add(LinkEntityFromXml(logicalName.Value, linkEntity.ToString()));
+                query.LinkEntities.Add(LinkEntityFromXml(logicalName.Value, linkEntity.ToString(), aggregate));
             }
 
             return query;
+        }
+
+        // XML Schema booleans: FetchXML accepts 1 and 0 as well.
+        private static bool IsTrue(XAttribute attribute) => attribute != null && (attribute.Value == "true" || attribute.Value == "1");
+
+        private static void AddColumns(ColumnSet columns, XElement table, bool aggregate) {
+            foreach (var column in table.Elements("attribute")) {
+                if (aggregate) {
+                    columns.AttributeExpressions.Add(AggregateColumnFromXml(column));
+                } else {
+                    columns.Columns.Add(column.Attribute("name").Value);
+                }
+            }
+        }
+
+        // An aggregate fetch consists of group-by columns and aggregated columns, each with an alias.
+        private static XrmAttributeExpression AggregateColumnFromXml(XElement column) {
+            if (column.Attribute("rowaggregate") != null)
+                throw new NotImplementedException("rowaggregate in FetchXML is not supported.");
+            if (IsTrue(column.Attribute("distinct")))
+                throw new NotImplementedException("Aggregating distinct values in FetchXML is not supported.");
+
+            return new XrmAttributeExpression {
+                AttributeName = column.Attribute("name").Value,
+                Alias = (string)column.Attribute("alias"),
+                HasGroupBy = IsTrue(column.Attribute("groupby")),
+                AggregateType = AggregateTypeFromXml((string)column.Attribute("aggregate")),
+                DateTimeGrouping = DateGroupingFromXml((string)column.Attribute("dategrouping"))
+            };
+        }
+
+        private static XrmAggregateType AggregateTypeFromXml(string aggregate) {
+            switch (aggregate) {
+                case null: return XrmAggregateType.None;
+                case "count": return XrmAggregateType.Count;
+                case "countcolumn": return XrmAggregateType.CountColumn;
+                case "sum": return XrmAggregateType.Sum;
+                case "avg": return XrmAggregateType.Avg;
+                case "min": return XrmAggregateType.Min;
+                case "max": return XrmAggregateType.Max;
+                default: throw new FaultException($"Invalid value '{aggregate}' for aggregate.");
+            }
+        }
+
+        private static XrmDateTimeGrouping DateGroupingFromXml(string dateGrouping) {
+            switch (dateGrouping) {
+                case null: return XrmDateTimeGrouping.None;
+                case "day": return XrmDateTimeGrouping.Day;
+                case "week": return XrmDateTimeGrouping.Week;
+                case "month": return XrmDateTimeGrouping.Month;
+                case "quarter": return XrmDateTimeGrouping.Quarter;
+                case "year": return XrmDateTimeGrouping.Year;
+                case "fiscal-period": return XrmDateTimeGrouping.FiscalPeriod;
+                case "fiscal-year": return XrmDateTimeGrouping.FiscalYear;
+                default: throw new FaultException($"Invalid value '{dateGrouping}' for dategrouping.");
+            }
         }
 
         public static FilterExpression FilterExpFromXml(string filterXml, string currentEntity = null) {
@@ -89,7 +146,7 @@ namespace DG.Tools.XrmMockup {
             return filterExp;
         }
 
-        public static LinkEntity LinkEntityFromXml(string parentLogicalName, string linkXml) {
+        public static LinkEntity LinkEntityFromXml(string parentLogicalName, string linkXml, bool aggregate = false) {
             var link = XElement.Parse(linkXml);
             var joinOperator = link.Attribute("link-type");
 
@@ -106,9 +163,7 @@ namespace DG.Tools.XrmMockup {
                 linkEntity.Columns.AllColumns = true;
             }
 
-            foreach (var column in link.Elements("attribute")) {
-                linkEntity.Columns.Columns.Add(column.Attribute("name").Value);
-            }
+            AddColumns(linkEntity.Columns, link, aggregate);
 
             if (joinOperator == null || joinOperator.Value == "inner") {
                 linkEntity.JoinOperator = JoinOperator.Inner;
@@ -125,7 +180,7 @@ namespace DG.Tools.XrmMockup {
             }
 
             foreach (var subLink in link.Elements("link-entity")) {
-                linkEntity.LinkEntities.Add(LinkEntityFromXml(parentLogicalName, subLink.ToString()));
+                linkEntity.LinkEntities.Add(LinkEntityFromXml(parentLogicalName, subLink.ToString(), aggregate));
             }
 
             return linkEntity;
