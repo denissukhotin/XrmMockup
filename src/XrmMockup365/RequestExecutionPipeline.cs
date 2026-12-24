@@ -444,7 +444,7 @@ namespace DG.Tools.XrmMockup
 
         // A bulk write runs the steps of its own message once for all records. The steps of the single message run
         // when the request for each record goes through the pipeline.
-        private static bool IsBulkWrite(OrganizationRequest request)
+        internal static bool IsBulkWrite(OrganizationRequest request)
         {
             return request.RequestName == "CreateMultiple" || request.RequestName == "UpdateMultiple" || request.RequestName == "UpsertMultiple";
         }

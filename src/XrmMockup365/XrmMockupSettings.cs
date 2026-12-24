@@ -155,8 +155,9 @@ namespace DG.Tools.XrmMockup
         /// Optional:
         /// Undo everything a request wrote when it fails, including the writes of its plugins, as the Dataverse
         /// transaction does. Applies to requests sent from outside the pipeline; requests made by plugins are part of
-        /// the request that triggered them. CreateMultiple, UpdateMultiple, UpsertMultiple and ExecuteTransaction are
-        /// always atomic.
+        /// the request that triggered them. Each request of an ExecuteMultiple is undone on its own. All data is copied
+        /// once for every such request. CreateMultiple, UpdateMultiple, UpsertMultiple and ExecuteTransaction are always
+        /// atomic; without this setting each of them makes a copy of its own, also inside another request.
         /// Default is false.
         /// </summary>
         public bool RollbackFailedRequests { get; set; }

@@ -800,10 +800,9 @@ namespace DG.Tools.XrmMockup
         {
             // Standard-table bulk writes are atomic, including writes performed by their
             // pre/post-operation plugins. ExecuteMultiple intentionally remains per-item.
-            if (request.RequestName == "CreateMultiple" || request.RequestName == "UpdateMultiple" ||
-                request.RequestName == "UpsertMultiple" || RollsBackOnFailure(request, parentPluginContext))
+            if ((RequestExecutionPipeline.IsBulkWrite(request) && !IsUndoneWithOuterRequest) || RollsBackOnFailure(request, parentPluginContext))
             {
-                var snapshot = TakeJsonSnapshot();
+                var snapshot = CopyDataToUndo(request);
                 // File contents are kept outside the tables, so they are put back separately.
                 var files = FileBlockStore.Capture();
                 atomicRequestDepth++;
@@ -829,6 +828,12 @@ namespace DG.Tools.XrmMockup
         private int atomicRequestDepth;
 
         /// <summary>
+        /// With <see cref="XrmMockupSettings.RollbackFailedRequests"/>, the request from outside has copied all data
+        /// already, and its failure undoes everything. Atomic requests inside it need no copy of their own.
+        /// </summary>
+        internal bool IsUndoneWithOuterRequest => settings.RollbackFailedRequests && atomicRequestDepth > 0;
+
+        /// <summary>
         /// With <see cref="XrmMockupSettings.RollbackFailedRequests"/>, a request sent from outside the pipeline is
         /// undone as a whole when it fails, as the Dataverse transaction does. Requests made by its plugins, and
         /// the requests a handler sends for cascades, are part of it and take no snapshot of their own.
@@ -837,6 +842,9 @@ namespace DG.Tools.XrmMockup
         {
             if (!settings.RollbackFailedRequests || parentPluginContext != null || atomicRequestDepth > 0)
                 return false;
+
+            // Each request of an ExecuteMultiple succeeds or fails on its own, as if sent alone.
+            if (request.RequestName == "ExecuteMultiple") return false;
 
             // Reads change nothing, so there is nothing to undo.
             return !request.RequestName.StartsWith("Retrieve", StringComparison.Ordinal) &&
@@ -1200,6 +1208,14 @@ namespace DG.Tools.XrmMockup
             };
             snapshots.Add(snapshotName, snapshot);
         }
+
+        /// <summary>Copies all data, so that everything the request writes can be undone when it fails.</summary>
+        internal string CopyDataToUndo(OrganizationRequest request)
+        {
+            Logger.LogDebug("Copying all data to undo {RequestName} if it fails", request.RequestName);
+            return TakeJsonSnapshot();
+        }
+
         internal string TakeJsonSnapshot()
         {
             var jsonObj = new SnapshotDTO

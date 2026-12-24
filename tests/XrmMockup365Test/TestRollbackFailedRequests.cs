@@ -1,10 +1,13 @@
+using DG.Some.Namespace;
 using DG.Tools.XrmMockup;
 using DG.XrmFramework.BusinessDomain.ServiceContext;
 using Microsoft.Crm.Sdk.Messages;
+using Microsoft.Extensions.Logging;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Query;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Xunit;
@@ -42,6 +45,8 @@ namespace DG.XrmMockupTest
             Stage = 40,
         };
 
+        private static readonly CopyCounter copies = new CopyCounter();
+
         public TestRollbackFailedRequests(XrmMockupFixture fixture)
         {
             lock (settingsLock)
@@ -53,6 +58,8 @@ namespace DG.XrmMockupTest
                     rollbackSettings = SettingsVariant.Of(fixture.Settings, s =>
                     {
                         s.IPluginMetadata = s.IPluginMetadata.Concat(refusingSteps).Concat(new[] { deletingFileStep }).ToArray();
+                        s.CustomApiPlugins = new[] { Tuple.Create("new_SendRequest", typeof(SendRequestApiPlugin)) };
+                        s.LoggerFactory = copies;
                         s.RollbackFailedRequests = true;
                     });
                 }
@@ -168,6 +175,94 @@ namespace DG.XrmMockupTest
 
             Assert.Equal(fileId, admin.Retrieve(email.LogicalName, email.Id, new ColumnSet("descriptionblobid")).GetAttributeValue<Guid>("descriptionblobid"));
             Assert.Equal(data, DownloadFile(admin, email));
+        }
+
+        private static CreateMultipleRequest CreateContacts(params string[] firstNames) => new CreateMultipleRequest
+        {
+            Targets = new EntityCollection(firstNames.Select(n => (Entity)new Contact { FirstName = n }).ToList()) { EntityName = Contact.EntityLogicalName }
+        };
+
+        private static OrganizationRequest SentByAPlugin(OrganizationRequest request) =>
+            new OrganizationRequest("new_SendRequest") { ["Request"] = request };
+
+        private static ExecuteTransactionRequest InATransaction(params OrganizationRequest[] requests)
+        {
+            var transaction = new ExecuteTransactionRequest { Requests = new OrganizationRequestCollection() };
+            transaction.Requests.AddRange(requests);
+            return transaction;
+        }
+
+        public static IEnumerable<object[]> OutsideRequests()
+        {
+            yield return new object[] { "Create", new CreateRequest { Target = new Contact { FirstName = "1" } } };
+            yield return new object[] { "CreateMultiple", CreateContacts("1", "2") };
+            yield return new object[] { "a plugin's CreateMultiple", SentByAPlugin(CreateContacts("1", "2")) };
+            yield return new object[] { "a transaction of two CreateMultiple", InATransaction(CreateContacts("1"), CreateContacts("2")) };
+            yield return new object[] { "a plugin's transaction", SentByAPlugin(InATransaction(CreateContacts("1"), CreateContacts("2"))) };
+        }
+
+        [Theory]
+        [MemberData(nameof(OutsideRequests))]
+        public void TestDataIsCopiedOncePerRequestFromOutside(string name, OrganizationRequest request)
+        {
+            var admin = XrmMockup365.GetInstance(rollbackSettings).GetAdminService();
+
+            copies.Count = 0;
+            admin.Execute(request);
+
+            Assert.True(copies.Count == 1, $"{name}: {copies.Count} copies");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TestRecordRefusedInABulkRequestOfAPluginLeavesNothing(bool inATransaction)
+        {
+            var admin = XrmMockup365.GetInstance(rollbackSettings).GetAdminService();
+            OrganizationRequest request = CreateContacts("Written before", "RefuseMePostOp");
+
+            Assert.ThrowsAny<Exception>(() => admin.Execute(SentByAPlugin(inATransaction ? InATransaction(request) : request)));
+
+            Assert.Equal(0, ContactCount(admin));
+        }
+
+        [Fact]
+        public void TestRequestRefusedInExecuteMultipleIsUndoneOnItsOwn()
+        {
+            var admin = XrmMockup365.GetInstance(rollbackSettings).GetAdminService();
+            var batch = new ExecuteMultipleRequest
+            {
+                Settings = new ExecuteMultipleSettings { ContinueOnError = true, ReturnResponses = true },
+                Requests = new OrganizationRequestCollection
+                {
+                    new CreateRequest { Target = new Contact { FirstName = "Kept" } },
+                    new CreateRequest { Target = new Contact { FirstName = "RefuseMePostOp" } },
+                    CreateContacts("Written before", "RefuseMePostOp"),
+                }
+            };
+
+            var response = (ExecuteMultipleResponse)admin.Execute(batch);
+
+            Assert.Equal(new[] { false, true, true }, response.Responses.Select(r => r.Fault != null));
+            var contact = Assert.Single(admin.RetrieveMultiple(new QueryExpression(Contact.EntityLogicalName) { ColumnSet = new ColumnSet("firstname") }).Entities);
+            Assert.Equal("Kept", contact.GetAttributeValue<string>("firstname"));
+        }
+
+        /// <summary>Counts the copies of all data, which are announced in the log.</summary>
+        private sealed class CopyCounter : ILoggerFactory, ILogger
+        {
+            public int Count { get; set; }
+
+            public ILogger CreateLogger(string categoryName) => this;
+            public void AddProvider(ILoggerProvider provider) { }
+            public void Dispose() { }
+            public IDisposable BeginScope<TState>(TState state) => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception exception, Func<TState, Exception, string> formatter)
+            {
+                if (formatter(state, exception).StartsWith("Copying all data")) Count++;
+            }
         }
 
         [Fact]

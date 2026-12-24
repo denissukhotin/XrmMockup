@@ -16,8 +16,9 @@ namespace DG.Tools.XrmMockup
             var toReturn = new ExecuteTransactionResponse();
             toReturn.Results["Responses"] = new OrganizationResponseCollection();
 
-            var snapshot = core.TakeJsonSnapshot();
-            var files = core.FileBlockStore.Capture();
+            var undoneOutside = core.IsUndoneWithOuterRequest;
+            var snapshot = undoneOutside ? null : core.CopyDataToUndo(request);
+            var files = undoneOutside ? null : core.FileBlockStore.Capture();
             // Customization handlers replace metadata objects instead of mutating them. A shallow
             // snapshot therefore also makes choice/status edits transactional without copying the cache.
             var originalEntities = new Dictionary<string, Microsoft.Xrm.Sdk.Metadata.EntityMetadata>(metadata.EntityMetadata);
@@ -40,8 +41,11 @@ namespace DG.Tools.XrmMockup
                     if (db.HasTable(entity.LogicalName)) db[entity.LogicalName].ReplaceMetadata(entity);
                 }
                 metadata.OptionSets = originalOptionSets;
-                core.RestoreJsonSnapshot(snapshot);
-                core.FileBlockStore.Restore(files);
+                if (!undoneOutside)
+                {
+                    core.RestoreJsonSnapshot(snapshot);
+                    core.FileBlockStore.Restore(files);
+                }
                 throw;
             }
         }
