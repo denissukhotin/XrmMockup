@@ -34,6 +34,8 @@ namespace DG.XrmMockupTest
                         s.IPluginMetadata = s.IPluginMetadata
                             .Concat(new[] { 10, 20, 40 }.Select(stage => Step(typeof(ContextTracePlugin), "Delete", "contact", stage)))
                             .Concat(new[] { Step(typeof(ContextTracePlugin), "Delete", "task", 20) })
+                            .Concat(new[] { 10, 20, 40 }.Select(stage => Step(typeof(ContextTracePlugin), "Update", "ctx_parent", stage)))
+                            .Concat(new[] { Step(typeof(RefuseLockedRecordPlugin), "Update", "ctx_parent", 20, "ctx_contactid") })
                             .ToArray();
                         s.CustomApiPlugins = new[] { Tuple.Create("new_SendRequest", typeof(SendRequestApiPlugin)) };
                         s.RollbackFailedRequests = true;
@@ -45,7 +47,7 @@ namespace DG.XrmMockupTest
             admin = crm.GetAdminService();
         }
 
-        private static MetaPlugin Step(Type plugin, string message, string table, int stage) => new MetaPlugin
+        private static MetaPlugin Step(Type plugin, string message, string table, int stage, string filter = null) => new MetaPlugin
         {
             PluginTypeAssemblyName = "TestPluginAssembly365",
             AssemblyName = plugin.FullName,
@@ -53,6 +55,8 @@ namespace DG.XrmMockupTest
             PrimaryEntity = table,
             Rank = 1,
             Stage = stage,
+            FilteredAttributes = filter,
+            Images = new List<MetaImage> { new MetaImage { Name = "PreImage", EntityAlias = "PreImage", ImageType = 0 } },
         };
 
         private List<PluginTraceLog> Runs(string table) =>
@@ -114,6 +118,75 @@ namespace DG.XrmMockupTest
 
             Assert.False(Exists("contact", contact));
             Assert.Empty(Runs("contact"));
+        }
+
+        private Guid CreateLinkedTo(Guid contact, string name) =>
+            admin.Create(new ctx_parent { ctx_Name = name, ctx_ContactId = new EntityReference("contact", contact) });
+
+        private Guid? LinkOf(Guid parent) =>
+            admin.Retrieve("ctx_parent", parent, new ColumnSet("ctx_contactid")).GetAttributeValue<EntityReference>("ctx_contactid")?.Id;
+
+        [Theory]
+        [InlineData(false, 1)]
+        [InlineData(true, 2)]
+        public void TestClearingALinkRunsTheUpdatePluginsOfTheLinkingRecord(bool sentByAPlugin, int depth)
+        {
+            var contact = admin.Create(new Contact { FirstName = "Deleted" });
+            var linking = CreateLinkedTo(contact, "Linking");
+            var other = CreateLinkedTo(admin.Create(new Contact { FirstName = "Kept" }), "Other");
+            var delete = new DeleteRequest { Target = new EntityReference("contact", contact) };
+
+            admin.Execute(sentByAPlugin ? new OrganizationRequest("new_SendRequest") { ["Request"] = delete } : delete);
+
+            Assert.False(Exists("contact", contact));
+            Assert.Null(LinkOf(linking));
+            Assert.NotNull(LinkOf(other));
+            Assert.Equal(3, Runs("ctx_parent").Count);
+            Assert.All(Runs("ctx_parent"), run =>
+            {
+                Assert.Equal("Update", run.MessageName);
+                Assert.Equal(depth, run.Depth);
+                Assert.Contains("Target ctx_contactid: empty", run.MessageBlock);
+                Assert.Contains($"Parent: Delete contact {contact}", run.MessageBlock);
+            });
+            // Nothing else is part of the change before it is written.
+            Assert.Equal(new[] { "Target ctx_contactid: empty", $"Target ctx_parentid: {linking}" },
+                Runs("ctx_parent")[0].MessageBlock.Where(line => line.StartsWith("Target")));
+        }
+
+        [Fact]
+        public void TestADeleteIsRefusedWhenClearingALinkIsRefused()
+        {
+            var contact = admin.Create(new Contact { FirstName = "Kept" });
+            var task = admin.Create(new Task { Subject = "Deleted with it", RegardingObjectId = new EntityReference("contact", contact) });
+            var open = CreateLinkedTo(contact, "Open");
+            var locked = CreateLinkedTo(contact, "Locked");
+
+            var refusal = Assert.Throws<InvalidPluginExecutionException>(() => admin.Delete("contact", contact));
+
+            Assert.Equal("The record is locked.", refusal.Message);
+            Assert.True(Exists("contact", contact));
+            Assert.True(Exists("task", task));
+            Assert.Equal(contact, LinkOf(open));
+            Assert.Equal(contact, LinkOf(locked));
+        }
+
+        [Fact]
+        public void TestALinkIsClearedForAUserWithoutAccessToTheLinkingRecord()
+        {
+            var role = crm.CloneSecurityRole("System Administrator");
+            role.Name = "No access to ctx_parent";
+            role.Privileges.Remove("ctx_parent");
+            crm.AddSecurityRole(role);
+            var user = crm.CreateUser(admin, crm.RootBusinessUnit, role.RoleId);
+            var contact = admin.Create(new Contact { FirstName = "Deleted" });
+            var linking = CreateLinkedTo(contact, "Linking");
+
+            crm.CreateOrganizationService(user.Id).Delete("contact", contact);
+
+            Assert.Null(LinkOf(linking));
+            var changedBy = admin.Retrieve("ctx_parent", linking, new ColumnSet("modifiedby")).GetAttributeValue<EntityReference>("modifiedby");
+            Assert.Equal(user.Id, changedBy.Id);
         }
     }
 }

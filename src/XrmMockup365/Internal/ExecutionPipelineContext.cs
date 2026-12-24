@@ -32,6 +32,9 @@ namespace DG.Tools.XrmMockup.Internal
         public bool BypassCustomSync { get; set; }
         public bool BypassCustomAsync { get; set; }
 
+        // An operation of the platform on a related record that needs no access of the user, such as clearing a link
+        public bool SkipAccessCheck { get; set; }
+
         // Images — populated at specific stage boundaries
         public Entity PreImage { get; set; }       // fetched before PreValidation
         public Entity SyncPostImage { get; set; }  // fetched at start of PostOperation (sync)

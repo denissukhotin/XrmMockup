@@ -33,7 +33,8 @@ namespace DG.Tools.XrmMockup {
         internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef, ExecutionPipelineContext context) {
             var request = MakeRequest<DeleteRequest>(orgRequest);
             var casSelection = new CascadeSelection() { delete = true };
-            var entity = core.GetDbEntityWithRelatedEntities(request.Target, EntityRole.Referenced, userRef, casSelection);
+            // All related records count, also those the user cannot read.
+            var entity = core.GetDbEntityWithRelatedEntities(request.Target, EntityRole.Referenced, core.AdminUserRef, casSelection);
             if (entity == null) {
                 throw new FaultException($"{request.Target.LogicalName} with Id '{request.Target.Id}' does not exist");
             }
@@ -48,7 +49,7 @@ namespace DG.Tools.XrmMockup {
                     }
                     switch (relationshipMeta.CascadeConfiguration.Delete) {
                         case CascadeType.Cascade:
-                            foreach (var relatedEntity in relatedEntities.Value.Entities) {
+                            foreach (var relatedEntity in relatedEntities.Value.Entities.Where(e => StillLinked(e, relationshipMeta, entity))) {
                                 var req = new DeleteRequest {
                                     Target = new EntityReference(relatedEntity.LogicalName, relatedEntity.Id)
                                 };
@@ -56,12 +57,14 @@ namespace DG.Tools.XrmMockup {
                             }
                             break;
                         case CascadeType.RemoveLink:
-                            var disassocHandler = core.RequestHandlers.Find(x => x is DisassociateRequestHandler);
-                            disassocHandler.Execute(new DisassociateRequest {
-                                RelatedEntities = new EntityReferenceCollection(relatedEntities.Value.Entities.Select(e => e.ToEntityReference()).ToList()),
-                                Relationship = relatedEntities.Key,
-                                Target = entity.ToEntityReference()
-                            }, userRef);
+                            foreach (var relatedEntity in relatedEntities.Value.Entities.Where(e => StillLinked(e, relationshipMeta, entity))) {
+                                var req = new UpdateRequest {
+                                    Target = new Entity(relatedEntity.LogicalName, relatedEntity.Id) {
+                                        [relationshipMeta.ReferencingAttribute] = null
+                                    }
+                                };
+                                core.ExecuteOnRelatedRecord(req, context, checkAccess: false);
+                            }
                             break;
                         case CascadeType.Restrict:
                             var trace = core.ServiceFactory.GetService<ITracingService>();
@@ -74,6 +77,13 @@ namespace DG.Tools.XrmMockup {
             }
 
             return new DeleteResponse();
+        }
+
+        // The plugins that ran for other related records may have deleted this one or changed its link.
+        private bool StillLinked(Entity related, OneToManyRelationshipMetadata relationship, Entity target) {
+            var current = db.GetEntityOrNull(related.ToEntityReference());
+            return current != null && current.Attributes.TryGetValue(relationship.ReferencingAttribute, out var link) &&
+                link != null && Utility.GetGuidFromReference(link) == target.Id;
         }
     }
 }

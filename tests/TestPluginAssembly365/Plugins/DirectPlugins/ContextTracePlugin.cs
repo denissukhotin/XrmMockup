@@ -14,6 +14,10 @@ namespace DG.Some.Namespace
             var context = (IPluginExecutionContext)serviceProvider.GetService(typeof(IPluginExecutionContext));
             var trace = (ITracingService)serviceProvider.GetService(typeof(ITracingService));
 
+            if (context.InputParameters.TryGetValue("Target", out var target) && target is Entity record)
+                foreach (var column in record.Attributes)
+                    trace.Trace($"Target {column.Key}: {column.Value ?? "empty"}");
+
             foreach (var output in context.OutputParameters)
                 trace.Trace($"Output {output.Key}: {output.Value}");
 

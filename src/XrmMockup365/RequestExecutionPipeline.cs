@@ -42,11 +42,14 @@ namespace DG.Tools.XrmMockup
         /// <summary>
         /// Executes an operation the platform performs by itself on a related record while it carries out another
         /// request. Its plugins see that request as their parent context and run at the depth of that request, since
-        /// no plugin has sent the operation.
+        /// no plugin has sent the operation. Without <paramref name="checkAccess"/>, the user needs no access to the
+        /// related record.
         /// </summary>
-        public OrganizationResponse ExecuteOnRelatedRecord(OrganizationRequest request, ExecutionPipelineContext outer)
+        public OrganizationResponse ExecuteOnRelatedRecord(OrganizationRequest request, ExecutionPipelineContext outer, bool checkAccess)
         {
-            return Execute(BuildPipelineContext(request, outer.UserRef, outer.PluginContext, sentByPlugin: false));
+            var ctx = BuildPipelineContext(request, outer.UserRef, outer.PluginContext, sentByPlugin: false);
+            ctx.SkipAccessCheck = !checkAccess;
+            return Execute(ctx);
         }
 
         private OrganizationResponse Execute(ExecutionPipelineContext ctx, ExecutionPipelineContext sentBy = null)
@@ -239,7 +242,8 @@ namespace DG.Tools.XrmMockup
         private void ExecuteSecurityAndInit(ExecutionPipelineContext ctx)
         {
             var handler = core.RequestHandlers.FirstOrDefault(x => x.HandlesRequest(ctx.Request.RequestName));
-            handler?.CheckSecurity(ctx.Request, ctx.UserRef);
+            if (!ctx.SkipAccessCheck)
+                handler?.CheckSecurity(ctx.Request, ctx.UserRef);
             handler?.InitializePreOperation(ctx.Request, ctx.UserRef, ctx.PreImage);
         }
 
