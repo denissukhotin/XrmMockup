@@ -63,7 +63,7 @@ namespace DG.XrmMockupTest
             var role = crm.CloneSecurityRole("XrmMockup Test Access Team");
             role.Name = name;
             role.Privileges["account"] = Grant(PrivilegeDepth.Local, rightsOnAccounts);
-            role.Privileges["businessunit"] = Grant(PrivilegeDepth.Global, AccessRights.ReadAccess, AccessRights.AppendToAccess);
+            role.Privileges["businessunit"] = Grant(PrivilegeDepth.Global, AccessRights.ReadAccess); // No Append To: a move does not need it.
             crm.AddSecurityRole(role);
             return crm.GetSecurityRole(name).RoleId;
         }

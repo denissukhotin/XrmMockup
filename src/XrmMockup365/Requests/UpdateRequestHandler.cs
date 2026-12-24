@@ -67,7 +67,8 @@ namespace DG.Tools.XrmMockup
                         throw new FaultException($"Trying to update entity '{xrmEntity.LogicalName}'" +
                             $", but the calling user with id '{userRef.Id}' does not have read access for referenced entity '{newRef.LogicalName}' on attribute '{attr.Key}'");
                     }
-                    if (!security.HasPermission(newRef, AccessRights.AppendToAccess, userRef))
+                    // Naming the owning business unit is no link to it: Dataverse asks for no Append To on Business Unit.
+                    if (attr.Key != "owningbusinessunit" && !security.HasPermission(newRef, AccessRights.AppendToAccess, userRef))
                     {
                         throw new FaultException($"Trying to update entity '{xrmEntity.LogicalName}'" +
                             $", but the calling user with id '{userRef.Id}' does not have AppendTo access for referenced entity '{newRef.LogicalName}' on attribute '{attr.Key}'");

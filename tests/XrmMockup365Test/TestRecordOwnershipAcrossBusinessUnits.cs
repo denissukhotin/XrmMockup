@@ -53,8 +53,8 @@ namespace DG.XrmMockupTest
             crm = XrmMockup365.GetInstance(settings);
             admin = crm.GetAdminService();
 
-            // Business-unit (Local) access to accounts, and Append To on business units so that the owning business
-            // unit can be named, as Dataverse requires.
+            // Business-unit (Local) access to accounts, but no Append To on business units: Dataverse does not ask
+            // for it when the owning business unit is named.
             var role = crm.CloneSecurityRole("XrmMockup Test Access Team");
             role.Name = LocalAccountRole;
             role.Privileges["account"] = role.Privileges["account"].ToDictionary(p => p.Key, p =>
@@ -63,7 +63,7 @@ namespace DG.XrmMockupTest
                 privilege.PrivilegeDepth = PrivilegeDepth.Local;
                 return privilege;
             });
-            role.Privileges["businessunit"] = new[] { AccessRights.ReadAccess, AccessRights.AppendToAccess }.ToDictionary(a => a, a =>
+            role.Privileges["businessunit"] = new[] { AccessRights.ReadAccess }.ToDictionary(a => a, a =>
                 new DG.Tools.XrmMockup.RolePrivilege
                 {
                     AccessRight = a, PrivilegeDepth = PrivilegeDepth.Global,
@@ -103,6 +103,17 @@ namespace DG.XrmMockupTest
             Start(staysSettings);
 
             var accountId = CreateAccount(admin, "In A", businessUnitA);
+
+            Assert.Equal(businessUnitA.Id, BusinessUnitOf(accountId));
+        }
+
+        [Fact]
+        public void TestNamingABusinessUnitNeedsNoAppendToOnIt()
+        {
+            Start(staysSettings);
+            var userInA = CreateUser(businessUnitA, localAccountRoleId);
+
+            var accountId = CreateAccount(crm.CreateOrganizationService(userInA.Id), "In A, named by a user of A", businessUnitA);
 
             Assert.Equal(businessUnitA.Id, BusinessUnitOf(accountId));
         }

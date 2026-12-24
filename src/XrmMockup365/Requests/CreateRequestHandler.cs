@@ -79,7 +79,8 @@ namespace DG.Tools.XrmMockup
                                 $", but the calling user with id '{userRef.Id}' does not have read access for referenced entity '{reference.LogicalName}' on attribute '{attr.Key}' (SecLib::AccessCheckEx2 failed)");
                         }
 
-                        if (!security.HasPermission(reference, AccessRights.AppendToAccess, userRef))
+                        // Naming the owning business unit is no link to it: Dataverse asks for no Append To on Business Unit.
+                        if (attr.Key != "owningbusinessunit" && !security.HasPermission(reference, AccessRights.AppendToAccess, userRef))
                         {
                             throw new FaultException($"Trying to create entity '{entity.LogicalName}'" +
                                                      $", but the calling user with id '{userRef.Id}' does not have AppendTo access for referenced entity '{reference.LogicalName}' on attribute '{attr.Key}'");
