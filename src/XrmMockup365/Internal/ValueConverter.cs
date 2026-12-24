@@ -37,6 +37,10 @@ namespace DG.Tools.XrmMockup.Internal
                 return storedString.Equals((string)ConvertTo(value, typeof(string)), StringComparison.OrdinalIgnoreCase);
             }
             if (stored is DateTime storedDate) {
+                // A stored date without a time zone, as in a Date Only column, is not shifted to compare it with a UTC date.
+                if (storedDate.Kind == DateTimeKind.Unspecified && value is DateTime utcDate && utcDate.Kind == DateTimeKind.Utc)
+                    return DateTime.Equals(storedDate, utcDate);
+
                 var valueDate = (DateTime)ConvertTo(value, typeof(DateTime));
                 return DateTime.Equals(storedDate.ToUniversalTime(), valueDate.ToUniversalTime());
             }

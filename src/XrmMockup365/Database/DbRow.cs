@@ -87,9 +87,17 @@ namespace DG.Tools.XrmMockup.Database
             }
             set {
                 if (ValidKeyAndValue(colName, value)) {
-                    Columns[colName] = value;
+                    Columns[colName] = WithoutTimeZoneIfDateOnly(colName, value);
                 }
             }
+        }
+
+        // A column with the behavior Date Only has no time zone, so a date loses the mark of one (UTC or local).
+        private object WithoutTimeZoneIfDateOnly(string colName, object value) {
+            return value is DateTime date && date.Kind != DateTimeKind.Unspecified &&
+                GetAttributeMetadata(colName) is DateTimeAttributeMetadata metadata && metadata.DateTimeBehavior?.Value == DateTimeBehavior.DateOnly.Value
+                ? DateTime.SpecifyKind(date, DateTimeKind.Unspecified)
+                : value;
         }
 
         public T GetColumn<T>(string colName) {
