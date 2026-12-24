@@ -736,6 +736,53 @@ namespace DG.Tools.XrmMockup
                 Shares[entityRef][caller].HasFlag(access));
         }
 
+        /// <summary>
+        /// Whether the caller holds a privilege on a table at any access level, directly or through a team, whichever
+        /// records it reaches. Dataverse checks this before it looks at records. As in the record-level check, the
+        /// admin user holds every privilege, and a table no role knows is open to everyone.
+        /// </summary>
+        internal bool HoldsTablePrivilege(string table, AccessRights access, EntityReference caller)
+        {
+            return caller == null || caller.Id == Guid.Empty || caller.Id == Core.AdminUserRef.Id ||
+                !SecurityRoles.Values.Any(role => role.Privileges.ContainsKey(table)) ||
+                GetPrivilegeDepth(caller.Id, table, access) != null ||
+                GetTeamIds(caller.Id).Any(team => GetPrivilegeDepth(team, table, access) != null);
+        }
+
+        internal void RequireTablePrivilege(string table, AccessRights access, EntityReference caller)
+        {
+            if (!HoldsTablePrivilege(table, access, caller))
+                throw MissingPrivilege(table, access, caller);
+        }
+
+        private PrivilegeDepth? GetPrivilegeDepth(Guid principalId, string table, AccessRights access)
+        {
+            return PrinciplePrivilages.TryGetValue(principalId, out var privileges) &&
+                privileges.TryGetValue(table, out var rights) && rights.TryGetValue(access, out var depth)
+                    ? depth : (PrivilegeDepth?)null;
+        }
+
+        private IEnumerable<Guid> GetTeamIds(Guid userId) => PermissionCheckRows(LogicalNames.TeamMembership)
+            .Where(m => m.GetColumn<Guid>("systemuserid") == userId)
+            .Select(m => m.GetColumn<Guid>("teamid")).Distinct();
+
+        /// <summary>The refusal of Dataverse for a privilege the principal does not hold at all.</summary>
+        private FaultException MissingPrivilege(string table, AccessRights access, EntityReference principal)
+        {
+            var entityMetadata = Metadata.EntityMetadata.GetMetadata(table);
+            var type = access.ToString().Replace("Access", "");
+            var privilege = entityMetadata.Privileges?.FirstOrDefault(p => p.PrivilegeType.ToString() == type)?.Name
+                ?? $"prv{type}{entityMetadata.SchemaName ?? table}";
+            var message = $"Principal {(principal.LogicalName == LogicalNames.Team ? "team" : "user")} (Id={principal.Id}) " +
+                $"is missing {privilege} privilege on OTC={entityMetadata.ObjectTypeCode} for entity '{table}'.";
+            return new FaultException<OrganizationServiceFault>(new OrganizationServiceFault
+            {
+                ErrorCode = unchecked((int)0x80040220), // PrivilegeDenied
+                Message = message,
+                Timestamp = DateTime.UtcNow
+            }, new FaultReason(message));
+        }
+
         internal bool HasPermission(EntityReference entityReference, AccessRights access, EntityReference caller)
         {
             return HasPermission(Core.GetDbRow(entityReference).ToEntity(), access, caller);

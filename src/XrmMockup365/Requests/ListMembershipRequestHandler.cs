@@ -34,7 +34,7 @@ namespace DG.Tools.XrmMockup
             }
             var query = new QueryExpression("listmember") { ColumnSet = new ColumnSet(true) };
             query.Criteria.AddCondition("listid", ConditionOperator.Equal, listId);
-            var existing = RetrieveMultiple(query, caller).Entities.ToDictionary(e => MemberId(e["entityid"]), e => e.Id);
+            var existing = RetrieveMultipleInternally(query, caller).Entities.ToDictionary(e => MemberId(e["entityid"]), e => e.Id);
             var snapshot = core.TakeJsonSnapshot();
             try
             {

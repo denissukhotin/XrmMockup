@@ -29,7 +29,7 @@ namespace DG.Tools.XrmMockup
 
             var query = new QueryExpression("queueitem") { ColumnSet = new ColumnSet(true) };
             query.Criteria.AddCondition("objectid", ConditionOperator.Equal, target.Id);
-            var items = RetrieveMultiple(query, userRef).Entities
+            var items = RetrieveMultipleInternally(query, userRef).Entities
                 .Where(e => e.GetAttributeValue<EntityReference>("objectid")?.LogicalName == target.LogicalName).ToList();
             Entity existing;
             if (orgRequest.Parameters.Contains("SourceQueueId") && orgRequest["SourceQueueId"] != null)

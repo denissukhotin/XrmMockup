@@ -18,20 +18,31 @@ namespace DG.Tools.XrmMockup
     {
         internal RetrieveMultipleRequestHandler(Core core, XrmDb db, MetadataSkeleton metadata, Security security) : base(core, db, metadata, security, "RetrieveMultiple") { }
 
+        // Dataverse refuses a query on a table the user cannot read at all, also when the table is only linked. Which
+        // records the user may see is decided per record in Execute.
+        internal override void CheckSecurity(OrganizationRequest orgRequest, EntityReference userRef)
+        {
+            var query = ToQueryExpression(MakeRequest<RetrieveMultipleRequest>(orgRequest).Query);
+            if (query?.EntityName == null) return;
+
+            foreach (var table in new[] { query.EntityName }.Concat(GetLinkedTables(query.LinkEntities)).Distinct())
+                security.RequireTablePrivilege(table, AccessRights.ReadAccess, userRef);
+        }
+
+        private static IEnumerable<string> GetLinkedTables(IEnumerable<LinkEntity> links) =>
+            links.SelectMany(link => new[] { link.LinkToEntityName }.Concat(GetLinkedTables(link.LinkEntities)));
+
+        private static QueryExpression ToQueryExpression(QueryBase query)
+        {
+            if (query is FetchExpression fetchExpr) return XmlHandling.FetchXmlToQueryExpression(fetchExpr.Query);
+            if (query is QueryByAttribute queryByAttr) return Utility.QueryByAttributeToQueryExpression(queryByAttr);
+            return query as QueryExpression;
+        }
+
         internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef)
         {
             var request = MakeRequest<RetrieveMultipleRequest>(orgRequest);
-            var queryExpr = request.Query as QueryExpression;
-            var fetchExpr = request.Query as FetchExpression;
-            var queryByAttr = request.Query as QueryByAttribute;
-            if (fetchExpr != null)
-            {
-                queryExpr = XmlHandling.FetchXmlToQueryExpression(fetchExpr.Query);
-            }
-            else if (queryByAttr != null)
-            {
-                queryExpr = Utility.QueryByAttributeToQueryExpression(queryByAttr);
-            }
+            var queryExpr = ToQueryExpression(request.Query);
 
             if (queryExpr.EntityName == null)
             {

@@ -27,11 +27,11 @@ namespace DG.Tools.XrmMockup
             var maps = new QueryExpression("entitymap") { ColumnSet = new ColumnSet(true) };
             maps.Criteria.AddCondition("sourceentityname", ConditionOperator.Equal, source.LogicalName);
             maps.Criteria.AddCondition("targetentityname", ConditionOperator.Equal, target.LogicalName);
-            foreach (var map in RetrieveMultiple(maps, userRef).Entities)
+            foreach (var map in RetrieveMultipleInternally(maps, userRef).Entities)
             {
                 var attributes = new QueryExpression("attributemap") { ColumnSet = new ColumnSet(true) };
                 attributes.Criteria.AddCondition("entitymapid", ConditionOperator.Equal, map.Id);
-                foreach (var mapping in RetrieveMultiple(attributes, userRef).Entities)
+                foreach (var mapping in RetrieveMultipleInternally(attributes, userRef).Entities)
                 {
                     var sourceName = mapping.GetAttributeValue<string>("sourceattributename");
                     var targetName = mapping.GetAttributeValue<string>("targetattributename");

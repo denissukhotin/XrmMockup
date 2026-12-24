@@ -26,5 +26,13 @@ namespace DG.Tools.XrmMockup
 
         protected EntityCollection RetrieveMultiple(QueryBase query, EntityReference caller)
             => ((RetrieveMultipleResponse)core.Execute(new RetrieveMultipleRequest { Query = query }, caller)).EntityCollection;
+
+        /// <summary>
+        /// Reads what the simulator itself needs to carry out a request. The caller did not ask for these records, so
+        /// a missing Read privilege on their table does not refuse the request; it only hides the records.
+        /// </summary>
+        protected EntityCollection RetrieveMultipleInternally(QueryExpression query, EntityReference caller)
+            => ((RetrieveMultipleResponse)core.RequestHandlers.Find(x => x is RetrieveMultipleRequestHandler)
+                .Execute(new RetrieveMultipleRequest { Query = query }, caller)).EntityCollection;
     }
 }
