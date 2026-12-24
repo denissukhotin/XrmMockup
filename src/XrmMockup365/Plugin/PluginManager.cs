@@ -459,6 +459,15 @@ namespace DG.Tools.XrmMockup
                     .ForEach(pendingAsyncPlugins.Enqueue);
         }
 
+        /// <summary>The jobs that wait now, to put them back when the request that starts here is undone.</summary>
+        internal PluginExecutionProvider[] CaptureWaitingJobs() => pendingAsyncPlugins.ToArray();
+
+        internal void RestoreWaitingJobs(PluginExecutionProvider[] jobs)
+        {
+            while (pendingAsyncPlugins.TryDequeue(out _)) { }
+            foreach (var job in jobs) pendingAsyncPlugins.Enqueue(job);
+        }
+
         public void TriggerAsyncWaitingJobs()
         {
             while (pendingAsyncPlugins.TryDequeue(out var pendingPlugin))

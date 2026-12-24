@@ -805,6 +805,8 @@ namespace DG.Tools.XrmMockup
                 var snapshot = CopyDataToUndo(request);
                 // File contents are kept outside the tables, so they are put back separately.
                 var files = FileBlockStore.Capture();
+                var pluginJobs = pluginManager.CaptureWaitingJobs();
+                var workflowJobs = workflowManager.CaptureWaitingJobs();
                 atomicRequestDepth++;
                 try
                 {
@@ -814,6 +816,8 @@ namespace DG.Tools.XrmMockup
                 {
                     RestoreJsonSnapshot(snapshot);
                     FileBlockStore.Restore(files);
+                    pluginManager.RestoreWaitingJobs(pluginJobs);
+                    workflowManager.RestoreWaitingJobs(workflowJobs);
                     throw;
                 }
                 finally

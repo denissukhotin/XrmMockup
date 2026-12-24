@@ -116,6 +116,15 @@ namespace DG.Tools.XrmMockup {
         }
 
 
+        /// <summary>The jobs that wait now, to put them back when the request that starts here is undone.</summary>
+        internal WorkflowExecutionContext[] CaptureWaitingJobs() => pendingAsyncWorkflows.ToArray();
+
+        internal void RestoreWaitingJobs(WorkflowExecutionContext[] jobs)
+        {
+            while (pendingAsyncWorkflows.TryDequeue(out _)) { }
+            foreach (var job in jobs) pendingAsyncWorkflows.Enqueue(job);
+        }
+
         public void TriggerAsync()
         {
             while (pendingAsyncWorkflows.TryDequeue(out var workflowContext))

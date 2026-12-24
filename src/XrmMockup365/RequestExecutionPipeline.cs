@@ -349,7 +349,11 @@ namespace DG.Tools.XrmMockup
 
         private void ExecutePostOperationStage(ExecutionPipelineContext ctx)
         {
-            if (!ctx.ShouldTrigger) return;
+            if (!ctx.ShouldTrigger)
+            {
+                RunAsyncJobs(ctx);
+                return;
+            }
 
             // Populate OutputParameters so plugins can read them: the id of a new record, the result of a retrieve
             if (ctx.Request is CreateRequest)
@@ -429,17 +433,24 @@ namespace DG.Tools.XrmMockup
                         ctx.SystemInjectedAttributes);
             }
 
-            // Async jobs only fire at the top-level call, not from within a plugin
-            if (ctx.ParentPluginContext == null)
-            {
-                pluginManager.TriggerAsyncWaitingJobs();
-
-                if (ctx.Settings.TriggerWorkflows)
-                    workflowManager.TriggerAsync();
-            }
+            RunAsyncJobs(ctx);
 
             if (ctx.Settings.TriggerWorkflows)
                 workflowManager.ExecuteWaitingWorkflows(ctx.PluginContext);
+        }
+
+        /// <summary>
+        /// Runs the async jobs that wait. They only fire at the top-level call, not from within a plugin; that call can
+        /// also be a request on no record, as a Custom API whose plugin has written records.
+        /// </summary>
+        private void RunAsyncJobs(ExecutionPipelineContext ctx)
+        {
+            if (ctx.ParentPluginContext != null || !ctx.Settings.TriggerProcesses) return;
+
+            pluginManager.TriggerAsyncWaitingJobs();
+
+            if (ctx.Settings.TriggerWorkflows)
+                workflowManager.TriggerAsync();
         }
 
         // ── Stage 7: MockupExtensions ─────────────────────────────────────────────
