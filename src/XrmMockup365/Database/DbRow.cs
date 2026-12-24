@@ -86,10 +86,18 @@ namespace DG.Tools.XrmMockup.Database
                 return val;
             }
             set {
+                value = ToDecimalIfDecimalColumn(colName, value);
                 if (ValidKeyAndValue(colName, value)) {
                     Columns[colName] = WithoutTimeZoneIfDateOnly(colName, value);
                 }
             }
+        }
+
+        // Dataverse stores a double or a whole number written to a decimal column as a decimal.
+        private object ToDecimalIfDecimalColumn(string colName, object value) {
+            return (value is double || value is int) && GetAttributeMetadata(colName) is DecimalAttributeMetadata
+                ? Convert.ToDecimal(value)
+                : value;
         }
 
         // A column with the behavior Date Only has no time zone, so a date loses the mark of one (UTC or local).
