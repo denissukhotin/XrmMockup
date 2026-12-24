@@ -28,7 +28,10 @@ namespace WorkflowExecuter
             var primaryEntity = variables[primaryEntityKey] as Entity;
             request.Target = primaryEntity.ToEntityReference();
             RetrieveResponse response = (RetrieveResponse)orgService.Execute(request);
-            return response.Entity.RelatedEntities[relationship].Entities;
+            // Without related records the relationship is missing from the response.
+            return response.Entity.RelatedEntities.TryGetValue(relationship, out var related)
+                ? related.Entities
+                : new EntityCollection().Entities;
         }
 
         public static string GetPrimaryName(EntityReference entityReference, IOrganizationService orgService)

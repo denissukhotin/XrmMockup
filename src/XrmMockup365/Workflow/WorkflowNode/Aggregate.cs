@@ -29,6 +29,13 @@ namespace WorkflowExecuter
             WorkflowDiagnostics.Trace(trace, "Entering {0}. VariableName: {1} Method: {2}", this.GetType().Name, VariableName, Method);
             var parameterKey = Parameters[0][0];
             var parameters = variables[parameterKey] as IEnumerable<object>;
+            if (Method == "Count")
+            {
+                // Counts the related records, whatever their column holds; none is zero and not empty.
+                variables[VariableName] = parameters.Count();
+                return;
+            }
+
             var paramType = parameters.FirstOrDefault();
             var variablesInstance = variables;
 
