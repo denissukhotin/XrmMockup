@@ -88,6 +88,19 @@ namespace DG.XrmMockupTest
         }
 
         [Fact]
+        public void PluginTraceLogTellsTheStepsOfOnePluginApartByTheirStage()
+        {
+            var probe = typeof(DG.Some.Namespace.ContactSystemFieldsProbePlugin);
+            crm.ClearPluginTraceLog();
+
+            orgAdminService.Create(new Contact { FirstName = "John" });
+
+            Assert.Equal(new[] { 10, 20, 40 }, crm.PluginTraceLog
+                .Where(l => l.TypeName == probe.FullName && l.MessageName == "Create" && l.PrimaryEntity == "contact")
+                .Select(l => l.Stage));
+        }
+
+        [Fact]
         public void PluginTraceLogCapturesExceptionDetails()
         {
             crm.RegisterAdditionalPlugins(PluginRegistrationScope.Temporary, typeof(DG.Some.Namespace.AccountTraceThrowPlugin));
@@ -113,6 +126,7 @@ namespace DG.XrmMockupTest
             var entry = Assert.Single(crm.PluginTraceLog.Where(l => l.TypeName == typeof(DG.Some.Namespace.TraceApi).FullName));
 
             Assert.Equal("dg_TraceApi", entry.MessageName);
+            Assert.Equal(30, entry.Stage);
             Assert.Equal(PluginTraceOperationType.Plugin, entry.OperationType);
             Assert.Equal(XrmPluginCore.Enums.ExecutionMode.Synchronous, entry.Mode);
             Assert.Contains("TraceApi running", entry.MessageBlock);

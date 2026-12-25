@@ -32,6 +32,13 @@ namespace DG.Tools.XrmMockup
         public string PrimaryEntity { get; internal set; }
 
         /// <summary>
+        /// The pipeline stage a plugin or Custom API ran at, with the values of <c>IPluginExecutionContext.Stage</c>: 10, 20 or 40
+        /// for a plugin step, 30 for a Custom API. The platform's log lacks it; it tells apart two steps of one plugin
+        /// for the same message and entity.
+        /// </summary>
+        public int Stage { get; internal set; }
+
+        /// <summary>
         /// The unsecure configuration supplied to the plugin step.
         /// <para>Not currently modeled by XrmMockup and therefore always null.</para>
         /// </summary>

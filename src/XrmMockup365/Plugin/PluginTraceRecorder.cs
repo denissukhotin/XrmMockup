@@ -69,6 +69,7 @@ namespace DG.Tools.XrmMockup
                         MessageName = messageName,
                         PrimaryEntity = string.IsNullOrEmpty(primaryEntity) ? "none" : primaryEntity,
                         OperationType = operationType,
+                        Stage = ctx.Stage,
                         Depth = ctx.Depth,
                         CorrelationId = ctx.CorrelationId,
                         Mode = mode,
