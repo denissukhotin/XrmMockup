@@ -164,7 +164,7 @@ namespace DG.Tools.XrmMockup
                 Parallel.ForEach(orderedEntities, entity => core.ExecuteFormulaFields(entityMetadata, entity, formulaNeeded).GetAwaiter().GetResult());
 
                 // Refine and filter the columns
-                entitiesToReturn = RefineEntityAttributes(orderedEntities, queryExpr.ColumnSet);
+                entitiesToReturn = RefineEntityAttributes(orderedEntities, queryExpr);
 
                 // Populate EntityReference names after column filtering
                 foreach (var entity in entitiesToReturn)
@@ -200,11 +200,13 @@ namespace DG.Tools.XrmMockup
 
         }
 
-        private IEnumerable<Entity> RefineEntityAttributes(IEnumerable<Entity> entities, ColumnSet columnSet)
+        private IEnumerable<Entity> RefineEntityAttributes(IEnumerable<Entity> entities, QueryExpression query)
         {
+            var linkedColumns = new Dictionary<string, ISet<string>>();
+            CollectRequestedLinkedColumns(query.LinkEntities, linkedColumns);
             Parallel.ForEach(entities, entity =>
             {
-                KeepAttributesAndAliasAttributes(entity, columnSet);
+                KeepAttributesAndAliasAttributes(entity, query.ColumnSet, linkedColumns);
             });
             return entities;
         }
@@ -318,11 +320,29 @@ namespace DG.Tools.XrmMockup
             return merged;
         }
 
-        private void KeepAttributesAndAliasAttributes(Entity entity, ColumnSet toKeep)
+        // Per link alias the columns the link asks for; null stands for all of them.
+        private static void CollectRequestedLinkedColumns(IEnumerable<LinkEntity> links, IDictionary<string, ISet<string>> columnsByAlias)
+        {
+            foreach (var link in links)
+            {
+                columnsByAlias[link.EntityAlias] = GetRequestedAttributes(link.Columns);
+                CollectRequestedLinkedColumns(link.LinkEntities, columnsByAlias);
+            }
+        }
+
+        // A linked column is returned only when its link asks for it, like a column of the table itself.
+        private void KeepAttributesAndAliasAttributes(Entity entity, ColumnSet toKeep, IDictionary<string, ISet<string>> linkedColumns)
         {
             var clone = entity.CloneEntity(metadata.EntityMetadata.GetMetadata(entity.LogicalName), toKeep);
-            if (toKeep != null && !toKeep.AllColumns)
-                clone.Attributes.AddRange(entity.Attributes.Where(x => x.Key.Contains('.')));
+            var linked = entity.Attributes.Where(x => x.Value is AliasedValue && x.Key.Contains('.')).ToList();
+            foreach (var attribute in linked)
+            {
+                clone.Attributes.Remove(attribute.Key);
+                var separator = attribute.Key.LastIndexOf('.');
+                if (!linkedColumns.TryGetValue(attribute.Key.Substring(0, separator), out var requested)
+                    || requested == null || requested.Contains(attribute.Key.Substring(separator + 1)))
+                    clone.Attributes.Add(attribute.Key, attribute.Value);
+            }
             entity.Attributes.Clear();
             entity.Attributes.AddRange(clone.Attributes);
         }
