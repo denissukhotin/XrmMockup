@@ -13,6 +13,14 @@ namespace DG.Tools.XrmMockup
         internal CommitFileBlocksUploadRequestHandler(Core core, XrmDb db, MetadataSkeleton metadata, Security security)
             : base(core, db, metadata, security, "CommitFileBlocksUpload") { }
 
+        /// <summary>Checked again, because the caller may have lost Write on the record since the upload began.</summary>
+        internal override void CheckSecurity(OrganizationRequest orgRequest, EntityReference userRef)
+        {
+            var session = core.FileBlockStore.GetUploadSession(MakeRequest<CommitFileBlocksUploadRequest>(orgRequest).FileContinuationToken);
+            if (session != null)
+                InitializeFileBlocksUploadRequestHandler.CheckWriteAccess(db, security, session.Target, userRef);
+        }
+
         internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef)
         {
             var request = MakeRequest<CommitFileBlocksUploadRequest>(orgRequest);

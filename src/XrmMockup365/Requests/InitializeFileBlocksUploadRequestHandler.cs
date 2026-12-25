@@ -2,6 +2,7 @@ using Microsoft.Xrm.Sdk;
 using Microsoft.Crm.Sdk.Messages;
 using DG.Tools.XrmMockup.Database;
 using System;
+using System.ServiceModel;
 
 namespace DG.Tools.XrmMockup
 {
@@ -9,6 +10,19 @@ namespace DG.Tools.XrmMockup
     {
         internal InitializeFileBlocksUploadRequestHandler(Core core, XrmDb db, MetadataSkeleton metadata, Security security)
             : base(core, db, metadata, security, "InitializeFileBlocksUpload") { }
+
+        /// <summary>The file becomes the value of a column of the record, so the caller needs Write on the record.</summary>
+        internal override void CheckSecurity(OrganizationRequest orgRequest, EntityReference userRef)
+        {
+            CheckWriteAccess(db, security, MakeRequest<InitializeFileBlocksUploadRequest>(orgRequest).Target, userRef);
+        }
+
+        internal static void CheckWriteAccess(XrmDb db, Security security, EntityReference target, EntityReference userRef)
+        {
+            if (!security.HasPermission(db.GetEntity(target), AccessRights.WriteAccess, userRef))
+                throw new FaultException($"Trying to store a file in entity '{target.LogicalName}'" +
+                                         $", but calling user with id '{userRef.Id}' does not have write access for that entity");
+        }
 
         internal override OrganizationResponse Execute(OrganizationRequest orgRequest, EntityReference userRef)
         {

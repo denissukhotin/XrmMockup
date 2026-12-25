@@ -61,7 +61,7 @@ internal sealed class RequestRules
         Rule("ReviseQuote", OnTable("quote", Privilege.Read, Privilege.Create, Privilege.AppendTo),
             OnTable("quotedetail", Privilege.Create, Privilege.Append)) with
         { Enforced = false, Unresolved = ["ReviseQuote copies runtime quote and line lookup values"] },
-        Rule("InitializeFileBlocksUpload", On(SdkNames.Target, Privilege.Write)) with { Enforced = false },
+        Rule("InitializeFileBlocksUpload", On(SdkNames.Target, Privilege.Write)),
         Rule("InitializeFileBlocksDownload", On(SdkNames.Target, Privilege.Read)) with { Enforced = false },
 
         // Block transfers continue one that was initialized, and checked, above

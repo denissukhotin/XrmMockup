@@ -502,6 +502,38 @@ namespace DG.XrmMockupTest
             Assert.Equal("other", DownloadFile(otherEmail.ToEntityReference()));
         }
 
+        [Theory]
+        [InlineData(AccessRights.ReadAccess, false)]
+        [InlineData(AccessRights.ReadAccess | AccessRights.WriteAccess, true)]
+        public void TestStoringAFileNeedsWriteOnTheRecord(AccessRights rightsOnEmails, bool allowed)
+        {
+            var email = new EntityReference(Email.EntityLogicalName, orgAdminService.Create(new Email { Subject = "Test Email" }));
+            var role = crm.CloneSecurityRole("XrmMockup Test Access Team");
+            role.Name = "Emails " + rightsOnEmails;
+            role.Privileges[Email.EntityLogicalName] = new[] { AccessRights.ReadAccess, AccessRights.WriteAccess }
+                .Where(right => rightsOnEmails.HasFlag(right))
+                .ToDictionary(right => right, right => new DG.Tools.XrmMockup.RolePrivilege { AccessRight = right, PrivilegeDepth = PrivilegeDepth.Global });
+            crm.AddSecurityRole(role);
+            var user = crm.CreateOrganizationService(crm.CreateUser(orgAdminService, crm.RootBusinessUnit, crm.GetSecurityRole(role.Name).RoleId).Id);
+            var initialize = new InitializeFileBlocksUploadRequest { Target = email, FileName = "test.txt", FileAttributeName = "descriptionblobid" };
+            var blockId = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
+
+            // Checked at the start and again at the end, here of an upload an administrator has started.
+            var refusedStart = Record.Exception(() => user.Execute(initialize));
+            var token = ((InitializeFileBlocksUploadResponse)orgAdminService.Execute(initialize)).FileContinuationToken;
+            orgAdminService.Execute(new UploadBlockRequest { FileContinuationToken = token, BlockId = blockId, BlockData = new byte[] { 1 } });
+            var refusedCommit = Record.Exception(() => user.Execute(
+                new CommitFileBlocksUploadRequest { FileContinuationToken = token, BlockList = new[] { blockId }, MimeType = "text/plain" }));
+
+            foreach (var refusal in new[] { refusedStart, refusedCommit })
+            {
+                Assert.Equal(allowed, refusal == null);
+                if (!allowed) Assert.Contains("does not have write access", refusal.Message);
+            }
+            var stored = orgAdminService.Retrieve(email.LogicalName, email.Id, new ColumnSet("descriptionblobid"));
+            Assert.Equal(allowed, stored.GetAttributeValue<Guid?>("descriptionblobid") != null);
+        }
+
         private Guid UploadFile(EntityReference target, string content)
         {
             var token = ((InitializeFileBlocksUploadResponse)orgAdminService.Execute(new InitializeFileBlocksUploadRequest
