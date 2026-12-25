@@ -294,6 +294,16 @@ namespace DG.XrmMockupTest
             Assert.NotNull(contact.PreferredContactMethodCode);
         }
 
+        [Fact]
+        public void CreatingEntityWithExplicitlyEmptyAttributesShouldNotInitializeThem()
+        {
+            var id = orgAdminService.Create(new Contact { PreferredContactMethodCode = null, DoNotEMail = null });
+            var contact = orgAdminService.Retrieve<Contact>(id);
+            Assert.Null(contact.PreferredContactMethodCode);
+            Assert.Null(contact.DoNotEMail);
+            Assert.NotNull(contact.DoNotFax);
+        }
+
 
         [Fact]
         public void CreateEntityWithRelatedEntitiesShouldAssociateCorrectly()

@@ -271,10 +271,11 @@ namespace DG.Tools.XrmMockup
                 CheckBusinessUnitAttributes(clonedEntity, settings);
             }
 
+            // A default is only for a column the caller left out: one given explicitly empty stays empty, as in Dataverse.
             foreach (var attr in entityMetadata.Attributes
                 .Where(a => (a as BooleanAttributeMetadata)?.DefaultValue != null).ToList())
             {
-                if (!clonedEntity.Attributes.Any(a => a.Key == attr.LogicalName))
+                if (!clonedEntity.Attributes.ContainsKey(attr.LogicalName) && !entity.Attributes.ContainsKey(attr.LogicalName))
                 {
                     clonedEntity[attr.LogicalName] = (attr as BooleanAttributeMetadata).DefaultValue;
                 }
@@ -284,7 +285,7 @@ namespace DG.Tools.XrmMockup
                 (a as PicklistAttributeMetadata)?.DefaultFormValue != null &&
                 (a as PicklistAttributeMetadata)?.DefaultFormValue.Value != -1).ToList())
             {
-                if (!clonedEntity.Attributes.Any(a => a.Key == attr.LogicalName))
+                if (!clonedEntity.Attributes.ContainsKey(attr.LogicalName) && !entity.Attributes.ContainsKey(attr.LogicalName))
                 {
                     clonedEntity[attr.LogicalName] =
                         new OptionSetValue((attr as PicklistAttributeMetadata).DefaultFormValue.Value);
