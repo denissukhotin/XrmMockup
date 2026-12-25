@@ -1,4 +1,5 @@
 ﻿using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -20,6 +21,12 @@ namespace WorkflowExecuter
         [DataMember]
         public List<IWorkflowNode> Aggregation { get; private set; }
         private string FilterResult;
+
+        private static readonly ConditionOperator[] Negated =
+        {
+            ConditionOperator.NotEqual, ConditionOperator.NotIn, ConditionOperator.DoesNotBeginWith,
+            ConditionOperator.DoesNotEndWith, ConditionOperator.DoesNotContain,
+        };
 
         public RollUp(string hierarchicalRelationshipName, string filterResult, string aggregateResult,
             List<IWorkflowNode> filter, List<IWorkflowNode> aggregation)
@@ -48,6 +55,9 @@ namespace WorkflowExecuter
                 foreach (var node in Filter)
                 {
                     node.Execute(ref tmpVariables, timeOffset, null, factory, trace);
+                    // The filter is a query: as there, an empty column satisfies only "is empty" and the negated conditions.
+                    if (node is ConditionExp condition && tmpVariables[condition.ReturnName] == null)
+                        tmpVariables[condition.ReturnName] = Negated.Contains(condition.Operator);
                 }
                 if (FilterResult == null || (bool)tmpVariables[FilterResult])
                 {
